@@ -249,6 +249,7 @@ function M:DisenchantMarketRows()
 end
 local ROWS=13
 local HEAD={bags={'Item','Vendor','Auction','Disenchant','Best'},market={'Item (AH)','Buy price','Vendor','Disenchant','Profit'}}
+HEAD.live=HEAD.market
 function M:ShowDisenchantWindow(mode)
  local f=self.disenchantWindow
  if not f then
@@ -262,11 +263,14 @@ function M:ShowDisenchantWindow(mode)
    f:SetBackdropColor(0.035,0.026,0.065,0.98);f:SetBackdropBorderColor(0.48,0.25,0.75,1)
   end
   if UISpecialFrames then table.insert(UISpecialFrames,'VoidMarkMarketDisenchantFrame') end
-  label(f,'DISENCHANT OR VENDOR?',18,-14,300,'GameFontNormalLarge')
-  f.bagsTab=button(f,'My bags',300,-11,100,function() f.mode='bags';f.offset=0;self:RenderDisenchantWindow() end)
-  f.marketTab=button(f,'AH items',404,-11,100,function() f.mode='market';f.offset=0;self:RenderDisenchantWindow() end)
-  button(f,'Refresh',508,-11,90,function() self:RenderDisenchantWindow() end)
-  button(f,'Close',604,-11,80,function() f:Hide() end)
+  label(f,'DISENCHANT OR VENDOR?',18,-14,210,'GameFontNormalLarge')
+  f.bagsTab=button(f,'My bags',236,-11,90,function() f.mode='bags';f.offset=0;self:RenderDisenchantWindow() end)
+  f.marketTab=button(f,'AH deals',330,-11,90,function() f.mode='market';f.offset=0;self:RenderDisenchantWindow() end)
+  f.scanButton=button(f,'Scan AH',424,-11,100,function()
+   if self.DEScanRunning and self:DEScanRunning() then self:StopDEScan('stopped') else f.mode='market';f.offset=0;self:StartDEScan() end
+  end)
+  button(f,'Refresh',528,-11,76,function() self:RenderDisenchantWindow() end)
+  button(f,'Close',608,-11,76,function() f:Hide() end)
   f.summary=label(f,'',18,-44,664,'GameFontHighlightSmall')
   local cols={{'Item',46},{'Vendor',290},{'Auction',380},{'Disenchant',470},{'Best',570}}
   f.heads={};for i,c in ipairs(cols) do f.heads[i]=label(f,c[1],c[2],-74,100,'GameFontNormalSmall') end
@@ -278,21 +282,44 @@ function M:ShowDisenchantWindow(mode)
    r.c={label(r,'',34,-7,240),label(r,'',276,-7,88),label(r,'',366,-7,88),label(r,'',456,-7,98),label(r,'',556,-7,110)}
    r:SetScript('OnEnter',function(b) if b.link and GameTooltip then GameTooltip:SetOwner(b,'ANCHOR_RIGHT');GameTooltip:SetHyperlink(b.link);GameTooltip:Show() end end)
    r:SetScript('OnLeave',function() if GameTooltip then GameTooltip:Hide() end end)
+   r:SetScript('OnClick',function(b) if b.buyRow then self:DEScanOpenBuy(b.buyRow) end end)
    f.rows[i]=r
   end
   f:EnableMouseWheel(true)
   f:SetScript('OnMouseWheel',function(_,d) f.offset=math.max(0,math.min(math.max(0,#(f.data or {})-ROWS),(f.offset or 0)-(d>0 and 3 or -3)));self:RenderDisenchantWindow(true) end)
   f.empty=label(f,'',18,-200,664,'GameFontHighlightLarge');f.empty:SetJustifyH('CENTER')
-  f.foot=label(f,'Prices after the '..math.floor((self.db.settings.ahCut or 0.05)*100+0.5)..'% AH cut. Disenchant value is the average over many disenchants. Red = disenchant within 10% of vendor, so vendor it. Hover a row and hold Shift for the materials.',18,-446,664,'GameFontHighlightSmall')
+  f.foot=label(f,'',18,-446,530,'GameFontHighlightSmall')
+  if self.SnipeDropdown and self.panel then
+   f.minProfit=self:SnipeDropdown(f,560,-438,124,'Min profit',self.DESCAN_MIN_CHOICES,
+    function(v) return self:Coins(v)..' or more' end,
+    function() return self:DEScanMinProfit() end,
+    function(v) self.db.settings.deScanMinProfit=v;self:RenderDisenchantWindow() end)
+  end
  end
  f.mode=mode or f.mode or 'bags';f.offset=0;f:Show();self:RenderDisenchantWindow()
 end
+local CUT_NOTE='Prices after the %d%% AH cut. Disenchant value is the average over many disenchants. '
 function M:RenderDisenchantWindow(keep)
  local f=self.disenchantWindow;if not f or not f:IsShown() then return end
  local market=f.mode=='market'
- for i,h in ipairs(f.heads) do h:SetText(HEAD[market and 'market' or 'bags'][i]) end
+ local live=market and self.deScan and (self.deScan.at or self.deScan.running) and true or false
+ for i,h in ipairs(f.heads) do h:SetText(HEAD[live and 'live' or market and 'market' or 'bags'][i]) end
  f.bagsTab:SetEnabled(market);f.marketTab:SetEnabled(not market)
- if not keep then f.data=market and self:DisenchantMarketRows() or self:DisenchantBagRows() end
+ local running=self.DEScanRunning and self:DEScanRunning()
+ if f.scanButton then f.scanButton:SetText(running and 'Stop scan' or 'Scan AH') end
+ if f.minProfit then
+  f.minProfit:SetShown(live)
+  f.minProfit:SetText('Min profit: '..self:Coins(self:DEScanMinProfit()))
+  local cur=self:DEScanMinProfit()
+  for _,l in ipairs(f.minProfit.menu.lines) do l.text:SetText((l.value==cur and '|cff40ff40> ' or '  ')..f.minProfit.fmt(l.value)..(l.value==cur and '|r' or '')) end
+ end
+ local cut=math.floor((self.db.settings.ahCut or 0.05)*100+0.5)
+ f.foot:SetText(CUT_NOTE:format(cut)..(live and 'Click a row to buy it. Grey = material prices over a day old.'
+  or market and 'Press Scan AH at the Auction House for live listings.'
+  or 'Red = disenchant within 10% of vendor, so vendor it. Hover a row and hold Shift for the materials.'))
+ for _,row in ipairs(f.rows) do row.buyRow=nil end
+ if not keep then f.data=live and self:DEScanRows() or market and self:DisenchantMarketRows() or self:DisenchantBagRows() end
+ if live then return self:RenderDisenchantLive(f) end
  if market then return self:RenderDisenchantMarket(f) end
  local data=f.data;local extra,count=0,0
  for _,r in ipairs(data) do local a=r.advice
@@ -389,3 +416,34 @@ M:RegisterHandler('LOOT_OPENED',function(self)
  local meta=self:DisenchantMeta(p.link)
  if meta then self:RecordDisenchant(meta,mats) end
 end)
+
+-- Live scan results (DisenchantScan.lua) --------------------------------------
+function M:RenderDisenchantLive(f)
+ local data=f.data;local s=self.deScan
+ local min=self:DEScanMinProfit()
+ local text
+ if s.running then
+  local n=0;for _ in pairs(s.running.listings) do n=n+1 end
+  text=('Scanning the AH... page %d, %d items read. Keep the AH open.'):format(s.running.pages+1,n)
+ else
+  local ago=self.TooltipAgeText and self:TooltipAgeText(s.at) or ''
+  text=(#data>0 and ('%d of %d items pay %s or more to disenchant (scan %s ago).'):format(#data,data.checked or 0,self:Coins(min),ago)
+   or ('None of %d items pay %s or more to disenchant (scan %s ago).'):format(data.checked or 0,self:Coins(min),ago))
+  if (data.loading or 0)>0 then text=text..'  '..data.loading..' items still loading - press Refresh.' end
+ end
+ f.summary:SetText(text)
+ f.empty:SetText(#data==0 and not s.running and (s.error and ('Scan stopped: '..s.error) or 'Nothing worth disenchanting on the AH right now.') or '')
+ local off=f.offset or 0
+ local grey=function(x,on) return on and ('|cff999999'..x..'|r') or x end
+ for i,row in ipairs(f.rows) do
+  local r=data[i+off];row:SetShown(r~=nil);row.link=r and r.link;row.buyRow=r
+  if r then
+   row.icon:SetTexture(GetItemIcon and GetItemIcon(r.itemID) or nil)
+   row.c[1]:SetText(r.link or r.name)
+   row.c[2]:SetText(self:Coins(r.price))
+   row.c[3]:SetText(r.vendor and self:Coins(r.vendor) or '--')
+   row.c[4]:SetText(grey(self:Coins(r.disenchant),r.stale)..(r.partial and '|cff999999 +?|r' or ''))
+   row.c[5]:SetText('|cff66ff66+'..self:Coins(r.profit)..'|r')
+  end
+ end
+end

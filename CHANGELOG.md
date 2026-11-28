@@ -1,3 +1,8 @@
+## 1.24.0 - Disenchant scan: AH gear worth buying to disenchant
+- New **Scan AH** button in the Disenchant window (or `/vmm de scan`) at the Auction House. It reads every green, blue and purple weapon and armor listing and compares each lowest buyout with what disenchanting it pays: expected dust, essence and shards at your latest material prices, after the 5% AH cut.
+- **AH deals** lists the ones that pay at least the minimum profit (dropdown, default 10s), best first. Click a row for the normal buy page. Grey = material prices over a day old; "+?" = a material has no price yet.
+- Refresh reprices the last scan with newer material prices without scanning again. The sniper waits while the scan runs. Nothing is saved to prices or history.
+
 ## 1.23.53 - Selling: Your Items no longer flashes
 - Your Items cleared itself and rebuilt every time bags or item data changed, so the tiles flashed or the panel sat empty. The old list now stays up until the new one is ready, a rebuild already running is never restarted, and an item whose name never loads no longer keeps rebuilding the list.
 

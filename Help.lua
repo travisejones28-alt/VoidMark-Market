@@ -137,6 +137,7 @@ local HELP={title='VoidMark Market: Help & commands',
   {'/vmm materials','Materials shopping list for crafting.'},
   {'/vmm de  (or /vmm disenchant)','What to disenchant from your bags.'},
   {'/vmm de ah','Disenchant deals on the Auction House.'},
+  {'/vmm de scan','Live AH scan: weapons and armor worth buying to disenchant.'},
   {'/vmm de tooltip','Disenchant values in tooltips on or off.'}}},
  {title='Bank sync',commands={
   {'/vmm realm','Which realm Market is using, and what the game reported.'},

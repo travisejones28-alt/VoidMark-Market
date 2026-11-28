@@ -1,6 +1,6 @@
 local addonName, M = ...
 _G.VoidMarkMarket = M
-M.name, M.version = addonName or 'VoidMarkMarket', '1.23.53'
+M.name, M.version = addonName or 'VoidMarkMarket', '1.24.0'
 M.eventHandlers, M.runtimeLog, M.jobs = {}, {}, {}
 M.ahOpen = false
 M.scanState = {running=false, phase='idle', status='No scan yet', progress=0}
@@ -264,6 +264,7 @@ SlashCmdList.VOIDMARKMARKET=function(msg)
   elseif msg=='materials' then M:BuildCraftShopping();M:SetView('materials')
   elseif msg=='de' or msg=='disenchant' then M:ShowDisenchantWindow('bags')
   elseif msg=='de ah' then M:ShowDisenchantWindow('market')
+  elseif msg=='de scan' then M:DEScanCommand()
   elseif msg=='de tooltip' then M.db.settings.tooltipDisenchant=M.db.settings.tooltipDisenchant==false;M:Print('Disenchant tooltip '..(M.db.settings.tooltipDisenchant and 'on' or 'off'))
   elseif msg=='gold' then M:SetView('goldmaking')
   elseif msg=='deal' or msg:match('^deal%s') then
