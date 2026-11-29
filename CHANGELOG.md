@@ -1,3 +1,6 @@
+## 1.24.1 - Inbound gold counted sold stacks twice
+- Forever reports a sold auction's price for the whole stack, so Listings showed 30 Illusion Dust at 4g 83s 90c "each" and Inbound multiplied it by 30 again (529g instead of about 51g). Sold stacks are now read as price each (checked against your still-listed copies, your last post, then the market), so Price/unit, Inbound and sale alerts show the real amounts.
+
 ## 1.24.0 - Disenchant scan: AH gear worth buying to disenchant
 - New **Scan AH** button in the Disenchant window (or `/vmm de scan`) at the Auction House. It reads every green, blue and purple weapon and armor listing and compares each lowest buyout with what disenchanting it pays: expected dust, essence and shards at your latest material prices, after the 5% AH cut.
 - **AH deals** lists the ones that pay at least the minimum profit (dropdown, default 10s), best first. Click a row for the normal buy page. Grey = material prices over a day old; "+?" = a material has no price yet.

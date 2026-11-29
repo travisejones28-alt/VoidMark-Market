@@ -99,6 +99,34 @@ function M:OwnedUnitPrice(info,key,qty,m,keepIfUnknown)
   if keepIfUnknown then return buyout end
   return self:IsCommodity(info.itemKey)==true and buyout or divided
 end
+-- Sold stacks: Forever reports a sold auction's price for the whole stack
+-- (30 Illusion Dust sold at 16s 13c each came back as 4g 83s 90c "each"), so
+-- Inbound multiplied by the stack again (529g instead of ~51g). For a sold
+-- stack, keep whichever reading (as given or divided by the stack) is closer
+-- to a price we know: your still-listed auctions of the item, your last post,
+-- then the market. With nothing to compare, a sold stack is divided.
+function M:FixSoldStackPrices(rows)
+  local live={}
+  for _,o in ipairs(rows or {}) do
+    if not self:OwnedSold(o) and o.marketKey~=nil and self:Finite(o.unit,1,1e12) and not live[o.marketKey] then live[o.marketKey]=o.unit end
+  end
+  for _,o in ipairs(rows or {}) do
+    local q=tonumber(o.quantity) or 1
+    if self:OwnedSold(o) and q>1 and self:Finite(o.unit,1,1e13) then
+      local ref=live[o.marketKey]
+      local hist=type(self.db.postHistory)=='table' and self.db.postHistory[o.marketKey]
+      if not ref and type(hist)=='table' and hist[1] and self:Finite(hist[1].unit,1,1e12) then ref=hist[1].unit end
+      local m=self.db.market[o.marketKey]
+      if not ref and m and m.latest and self:Finite(m.latest.floor,1,1e12) then ref=m.latest.floor end
+      if not ref and m and self:Finite(m.fairValue,1,1e12) then ref=m.fairValue end
+      local divided=math.floor(o.unit/q+0.5)
+      if ref then
+        if math.abs(math.log(divided/ref))<math.abs(math.log(o.unit/ref)) then o.unit=divided end
+      else o.unit=divided end
+      if o.unit<1 then o.unit=1 end
+    end
+  end
+end
 function M:CaptureOwnedAuctions()
   local A=C_AuctionHouse; local rows={}; local n=0
   local all
@@ -124,7 +152,7 @@ function M:CaptureOwnedAuctions()
       end
       if debugprofilestop()-start>=4 then return false end
     end
-  end,function() if self.CarryOwnedVerdicts then self:CarryOwnedVerdicts(self.ownedRows,rows) end
+  end,function() self:FixSoldStackPrices(rows); if self.CarryOwnedVerdicts then self:CarryOwnedVerdicts(self.ownedRows,rows) end
     self.ownedRows=rows; self.ownedLoadedAt=time(); if self.UpdateFlipListings then self:UpdateFlipListings(rows) end
     if not self.persistenceBlocked then
       -- Kept across reloads/logins so sale alerts know your listing prices.
