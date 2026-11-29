@@ -321,6 +321,7 @@ function M:SharingStatus()
  local r=self.shareRun or {}
  local detail=r.lastChannel and (' via '..r.lastChannel) or ''
  if r.lastContact then detail=detail..' | last reply '..math.floor(GetTime()-r.lastContact)..'s ago' end
+ if r.standIn then detail=detail..' | partner is on '..r.standIn end
  return peer..' | '..(r.status or 'Waiting for partner reply')..detail
 end
 function M:QueueScanSharing(at)
@@ -342,19 +343,22 @@ end
 -- Filtering unrelated Blizzard system notices would hide useful errors.
 function M:HandlePeerOfflineNotice(message)
  if type(message)~='string' or not self.db or not self.db.syncPeer then return false end
- local address=self.db.syncAddress or self.db.syncPeer
- local short=address:match('^([^-]+)')
- if not short then return false end
  local candidate=message:lower()
  local template=ERR_CHAT_PLAYER_NOT_FOUND or "No player named '%s' is currently playing."
- local match=false
- for _,name in ipairs({short,address,(short:gsub(' ','-',1))}) do
-  local ok,expected=pcall(string.format,template,name)
-  if ok and type(expected)=='string' and candidate==expected:lower() then match=true;break end
+ local function matches(address)
+  local short=type(address)=='string' and address:match('^([^-]+)')
+  if not short then return false end
+  for _,name in ipairs({short,address,(short:gsub(' ','-',1))}) do
+   local ok,expected=pcall(string.format,template,name)
+   if ok and type(expected)=='string' and candidate==expected:lower() then return true end
+  end
+  return false
  end
- if not match then return false end
  local r=self.shareRun or {}
  self.shareRun=r
+ -- The partner's other character logged off: go back to looking for the paired one.
+ if r.standIn and matches(r.standIn) then r.standIn=nil
+ elseif not matches(self.db.syncAddress or self.db.syncPeer) then return false end
  r.offlineUntil=GetTime()+30 -- try again in 30s (VoidLink-style: the bank keeps knocking)
  r.cursor=nil;r.reply=nil;r.lastContact=nil
  r.hello=nil;r.retry=nil;r.skipped=nil;r.sentHi=nil;r.pages=nil
@@ -424,7 +428,8 @@ local function channel(self)
   if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
    identity=unitCharacter((raid and 'raid' or 'party')..i)
   elseif not secret(n) and not secret(r) and n then identity=r and r~='' and n..'-'..r or n end
-  if nameKey(identity) and nameKey(identity)==nameKey(self.db.syncPeer) then
+  local standIn=self.shareRun and self.shareRun.standIn
+  if nameKey(identity) and (nameKey(identity)==nameKey(self.db.syncPeer) or (standIn and nameKey(identity)==nameKey(standIn))) then
    if IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return 'INSTANCE_CHAT' end
    return raid and 'RAID' or 'PARTY'
   end
@@ -437,11 +442,15 @@ local function send(self,ch,body,lane,short)
  if #msg>240 then return false end
  local target
  if ch=='WHISPER' then
+  local standIn=self.shareRun and self.shareRun.standIn
+  if standIn then target=standIn -- another character on the partner's account (see ReceiveSharing)
+  else
   local address=self.db.syncAddress or self.db.syncPeer
   local name=address:match('^([^-]+)')
   target=canonical(name)==self.db.syncPeer and name or address
   -- Until the partner answers, probes alternate "First Surname" and "First-Surname".
   if self.shareRun and self.shareRun.hyphenTarget then target=target:gsub(' ','-',1) end
+  end
  end
  -- The legacy compatibility wrapper can return (nil, enum). Read the
  -- final return value, and do not mistake a nil/false result for success.
@@ -536,7 +545,7 @@ function M:PumpSharing()
  if ch=='WHISPER' and r.offlineUntil and now<r.offlineUntil then return end
  if ch~='WHISPER' then r.offlineUntil=nil end
  if ch=='WHISPER' and r.lastContact and now-r.lastContact>65 then
-  r.cursor=nil;r.reply=nil;r.lastContact=nil;r.hello=nil;r.sentHi=nil;r.pages=nil
+  r.cursor=nil;r.reply=nil;r.lastContact=nil;r.hello=nil;r.sentHi=nil;r.pages=nil;r.standIn=nil
  end
  if r.reply then
   if send(self,ch,r.reply) then r.reply=nil else r.next=now+5 end;return
@@ -637,11 +646,35 @@ function M:PumpSharing()
   end
  end
 end
+-- 1.24.2: the partner may be on an alt (same account as the paired character,
+-- so the same saved data and the same journal ID). A hello from any other
+-- character is accepted only when it carries the paired account's journal ID,
+-- which only that account's saved data has; that character then stands in for
+-- the paired one until it goes quiet or logs off.
+function M:AcceptStandIn(sender,f)
+ local r=self.shareRun;if not r then return false end
+ local who=nameKey(sender)
+ if r.standIn and who==nameKey(r.standIn) then return true end
+ local rx=self.db.shareReceived[self.db.syncPeer]
+ if not (f[2]=='H' and #f==3 and rx and type(rx.epoch)=='string' and f[3]==rx.epoch) then return false end
+ if who==nameKey(self:PlayerCharacterName()) then return false end
+ r.standIn=sender
+ r.cursor=nil;r.reply=nil;r.sentHi=nil;r.pages=nil;r.hello=nil;r.lastContact=nil
+ r.offlineUntil=nil;r.hyphenTarget=nil;r.helloHyphen=nil;r.probeDelay=nil
+ return true
+end
 function M:ReceiveSharing(prefix,msg,ch,sender)
  if secret(prefix) or secret(msg) or secret(ch) or secret(sender) then return end
- if not LANE_SET[prefix] or not self.db or self.persistenceBlocked or not self.db.syncPeer or nameKey(sender)~=nameKey(self.db.syncPeer) or
+ if not LANE_SET[prefix] or not self.db or self.persistenceBlocked or not self.db.syncPeer or type(sender)~='string' or
   (ch~='WHISPER' and ch~='PARTY' and ch~='RAID' and ch~='INSTANCE_CHAT') or type(msg)~='string' or #msg>240 then return end
  local f=fields(msg,'\t')
+ if nameKey(sender)==nameKey(self.db.syncPeer) then
+  if self.shareRun and self.shareRun.standIn then self.shareRun.standIn=nil end -- the paired character is back
+ else
+  local head=f[1] or ''
+  if head:gsub('%s',''):lower()~=self.economyID:gsub('%s',''):lower() and head~='#'..econHash(self.economyID) then return end
+  if not self:AcceptStandIn(sender,f) then return end
+ end
  local head=f[1] or ''
  if head:gsub('%s',''):lower()~=self.economyID:gsub('%s',''):lower() and head~='#'..econHash(self.economyID) then self.shareRun.status='Rejected peer: realm/faction mismatch';self:RefreshUI();return end
  if not f[3] or not f[3]:match('^%d+%-%d+$') then return end

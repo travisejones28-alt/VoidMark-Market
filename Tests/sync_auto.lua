@@ -24,8 +24,67 @@ check('Automatic named pairing preserves explicit peer and off across reload',fu
   M.shareRun={};M:ReceiveSharing('VMMkt2',M.economyID..'\tH\t1-1','WHISPER',sender)
   assert(M.shareRun.status=='Partner connected',sender)
  end
- M.shareRun={};M:ReceiveSharing('VMMkt2',M.economyID..'\tH\t1-1','WHISPER','Voidmark-Soulreaver');assert(M.shareRun.status~='Partner connected')
+ -- Another character with a different journal ID (not the partner's account) is rejected.
+ M.shareRun={};M:ReceiveSharing('VMMkt2',M.economyID..'\tH\t9-9','WHISPER','Voidmark-Soulreaver');assert(M.shareRun.status~='Partner connected')
  M:PairPeer('off')
+end)
+check('1.24.2 partner on an alt: same account journal ID is accepted and answered; others are not',function()
+ reset()
+ local sends={}
+ local oldChat=C_ChatInfo
+ M:PairPeer('Voidmark Bank');M.shareRun={}
+ -- Bank connected once: we know its account's journal ID.
+ M:ReceiveSharing('VMMkt2',M.economyID..'\tH\t77-1','WHISPER','Voidmark-Bank')
+ assert(M.db.shareReceived[M.db.syncPeer].epoch=='77-1')
+ -- Bank logs off; Herbstorage on the same account says hello with the same ID.
+ M.shareRun={}
+ M:ReceiveSharing('VMMkt2',M.economyID..'\tH\t77-1','WHISPER','Voidmark Herbstorage')
+ assert(M.shareRun.standIn=='Voidmark Herbstorage' and M.shareRun.status=='Partner connected')
+ assert(M:SharingStatus():find('partner is on Voidmark Herbstorage',1,true))
+ -- Our replies go to the alt, not the offline bank.
+ C_ChatInfo={SendAddonMessage=function(p,m,ch,to) sends[#sends+1]={p,m,ch,to};return true end,
+  RegisterAddonMessagePrefix=oldChat and oldChat.RegisterAddonMessagePrefix or function() return true end,
+  InChatMessagingLockdown=function() return false end}
+ M.shareRegistered=true;M.shareRun.next=0;M:PumpSharing()
+ assert(sends[1] and sends[1][3]=='WHISPER' and sends[1][4]=='Voidmark Herbstorage',tostring(sends[1] and sends[1][4]))
+ -- Its later messages (not hellos) are accepted too.
+ local before=M.shareRun.lastContact
+ advance(5);M:ReceiveSharing('VMMkt2',M.economyID..'\tH\t77-1','WHISPER','Voidmark-Herbstorage')
+ assert(M.shareRun.lastContact>before)
+ -- A stranger without the ID can't take over.
+ M:ReceiveSharing('VMMkt2',M.economyID..'\tH\t12-3','WHISPER','Random Guy')
+ assert(M.shareRun.standIn=='Voidmark Herbstorage')
+ -- A stranger's non-hello message is ignored.
+ M:ReceiveSharing('VMMkt2',M.economyID..'\tR\t'..M.db.shareJournal.epoch,'WHISPER','Random Guy')
+ assert(M.shareRun.status~='Partner asked for prices')
+ -- The alt logs off: back to looking for the bank.
+ assert(M:HandlePeerOfflineNotice("No player named 'Voidmark Herbstorage' is currently playing."))
+ assert(M.shareRun.standIn==nil)
+ -- The bank itself comes back: it is the partner again.
+ M:ReceiveSharing('VMMkt2',M.economyID..'\tH\t77-1','WHISPER','Voidmark Herbstorage')
+ assert(M.shareRun.standIn)
+ M:ReceiveSharing('VMMkt2',M.economyID..'\tH\t77-1','WHISPER','Voidmark-Bank')
+ assert(M.shareRun.standIn==nil)
+ -- Wrong realm/faction header from an alt: rejected.
+ M:ReceiveSharing('VMMkt2','Other|Alliance\tH\t77-1','WHISPER','Voidmark Herbstorage')
+ assert(M.shareRun.standIn==nil)
+ C_ChatInfo=oldChat;M.shareRegistered=nil;M:PairPeer('off')
+end)
+check('1.24.2 price check from an alt: claims by name, freshest answers',function()
+ reset()
+ local sent,addon={},{};SendChatMessage=function(t,ch,_,to) sent[#sent+1]={t,ch,to} end
+ local oldTimer,oldChat,oldName=C_Timer,C_ChatInfo,M.PlayerCharacterName;C_Timer=nil
+ C_ChatInfo={SendAddonMessage=function(prefix,msg,ch) addon[#addon+1]={prefix,msg,ch} end,RegisterAddonMessagePrefix=function() return true end}
+ local PC=M.priceCheck;PC.pending={};PC.answered={};PC.sent={};PC.lastSend=nil;PC.askers={};PC.claims={}
+ local scanAt=time()-60
+ M.db.market['b']={marketKey='b',itemID=2841,name='Bronze Bar',lastSeen=scanAt,latest={floor=189,quantity=40},observations=1}
+ M.PlayerCharacterName=function() return 'Voidmark Herbstorage' end
+ advance(5);M.trigger=nil
+ M.eventFrame.scripts.OnEvent(M.eventFrame,'CHAT_MSG_GUILD','pc bronze bar','Guildie')
+ -- Soulreaver claims the same scan: Herbstorage sorts first and answers.
+ M.eventFrame.scripts.OnEvent(M.eventFrame,'CHAT_MSG_ADDON','VMMPC','C\tbronze bar\t'..scanAt,'GUILD','Voidmark Soulreaver')
+ advance(2);M:PriceCheckFlush();assert(#sent==1,'alt answers')
+ M.PlayerCharacterName=oldName;C_Timer,C_ChatInfo=oldTimer,oldChat;SendChatMessage=nil
 end)
 check('Automatic bank scan requires AH and cooldown and bounds failed retries',function()
  local old,nu,un,request,combat=UnitName,NameUtil,UnitNameUnmodified,M.RequestFreshScan,InCombatLockdown

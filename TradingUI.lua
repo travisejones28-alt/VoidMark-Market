@@ -34,6 +34,12 @@ function M:SimpleScanStatus()
  return (self.ahOpen and 'Ready to scan' or 'Open the Auction House to search or scan')..retry
 end
 function M:SimpleSyncStatus()
+ local text=self:SimpleSyncStatusText()
+ local alt=self.shareRun and self.shareRun.standIn
+ if alt and self.shareRun.lastContact and text~='Bank sync: waiting for partner' then text=text..' (on '..tostring(alt):match('^([^-]+)')..')' end
+ return text
+end
+function M:SimpleSyncStatusText()
  if not self.db.syncPeer then return 'Bank sync: not paired' end
  local r=self.shareRun or {};local rx=self.db.shareReceived[self.db.syncPeer] or {}
  if not r.lastContact or GetTime()-r.lastContact>65 then return 'Bank sync: waiting for partner' end

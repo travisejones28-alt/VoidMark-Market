@@ -13,6 +13,11 @@ local _,M=...
 -- claim answers, the others stay quiet (ties: name that sorts first). Older
 -- versions without claims: stay quiet if someone already answered that item.
 -- A client with no price waits longer and never answers over a claim.
+-- 1.24.2: your two characters use the same claims (the old "partner online:
+-- stay quiet" rule could silence both, e.g. bank not in that party). Clients
+-- with no price claim too (scan time 0), so only one says "no scan data".
+-- Whoever lost a claim answers anyway if the winner's reply never shows up
+-- (left the group, disconnected), next in line first.
 local PREFIX='VoidMark price:'
 local CHANNELS={
  CHAT_MSG_PARTY={'PARTY','priceCheckParty'},CHAT_MSG_PARTY_LEADER={'PARTY','priceCheckParty'},
@@ -29,6 +34,8 @@ local PER_ASKER=6   -- asks answered per player per minute
 local MAX_PENDING=15
 local CLAIM_PREFIX='VMMPC'  -- hidden addon messages: price-check claims
 local CLAIM_WAIT=1.2        -- how long to collect other players' claims
+local BACKUP_WAIT=2.5       -- per place in line, before covering for a silent winner
+local TSM_ONLY=1            -- claim "scan time" for a TSM-only answer (beats no data)
 PC.claims=PC.claims or {}
 if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix,CLAIM_PREFIX) end
 
@@ -280,12 +287,12 @@ function M:PriceCheckReply(display,key,name,id,count)
   return self:PlainCoins(each)..' ('
  end
  if not p or not self:Finite(p.floor,1,1e12) then
-  if tp then return cap(head..price(tp)..(count>1 and ', ' or '')..'TSM)'),true,0 end
-  return cap(PREFIX..' '..display..' no scan data'),false
+  if tp then return cap(head..price(tp)..(count>1 and ', ' or '')..'TSM)'),true,TSM_ONLY end
+  return cap(PREFIX..' '..display..' no scan data'),false,0
  end
  -- Ours is from an earlier day and TSM has one: TSM's is fresher.
  if tp and time()-p.at>=86400 then
-  return cap(head..price(tp)..(count>1 and ', ' or '')..'TSM; our scan '..self:TooltipAgeText(p.at)..' old)'),true,0
+  return cap(head..price(tp)..(count>1 and ', ' or '')..'TSM; our scan '..self:TooltipAgeText(p.at)..' old)'),true,p.at
  end
  local parts={}
  -- 1.23.43: plain facts only, e.g. "226 seen during last scan (20m ago)".
@@ -305,17 +312,9 @@ function M:NotePriceCheckAnswer(channel,target,msg)
  local n=nameKey(msg);if not n then return end
  PC.answered[place(channel,target)..'|'..n]=now()
 end
--- The pair picks the same responder on both sides without talking: the name that
--- sorts first ("Voidmark Bank" before "Voidmark Soulreaver"). Only while the
--- partner is online; otherwise whoever is on answers.
-function M:PartnerAnswersPriceChecks()
- local peer=self.db and self.db.syncPeer
- if not peer or not (self.PartnerOnline and self:PartnerOnline()) then return false end
- local key=self.SharingNameKey
- local mine=key and self.PlayerCharacterName and key(self:PlayerCharacterName())
- local theirs=key and key(peer)
- return mine~=nil and theirs~=nil and theirs<mine
-end
+-- 1.24.2: no longer used to stay quiet (claims decide, see top). Kept so older
+-- callers don't break.
+function M:PartnerAnswersPriceChecks() return false end
 function M:HandlePriceCheck(event,msg,sender)
  local ok,err=pcall(self.HandlePriceCheckInner,self,event,msg,sender)
  if not ok then
@@ -347,8 +346,6 @@ function M:HandlePriceCheckInner(event,msg,sender)
   if channel=='WHISPER' then note('sent how to use it',sender);self:QueuePriceCheckReply(channel,target,'?help',HELP,false) end
   return self:SchedulePriceCheckFlush()
  end
- -- Both paired characters online in the same guild/party: only one answers.
- if channel~='WHISPER' and self:PartnerAnswersPriceChecks() then note('your other character answers this one',sender);return end
  note('reply queued ('..channel..')',sender)
  for _,it in ipairs(ask.items) do
   if it.link then
@@ -368,9 +365,9 @@ function M:QueuePriceCheckReply(channel,target,name,text,has,at)
  -- Whispers are ours alone: answer at once. Shared channels: claim, then wait.
  local delay=channel=='WHISPER' and 0 or (has and CLAIM_WAIT+math.random()*0.2 or 2.5+math.random())
  PC.sent[k]=t
- at=tonumber(at) or 0
+ at=has and math.max(tonumber(at) or TSM_ONLY,TSM_ONLY) or 0
  PC.pending[#PC.pending+1]={due=t+delay,asked=t,channel=channel,target=target,text=text,key=k,has=has,at=at}
- if channel~='WHISPER' and has then self:SendPriceCheckClaim(channel,name,at) end
+ if channel~='WHISPER' and name:sub(1,1)~='?' then self:SendPriceCheckClaim(channel,name,at) end
 end
 -- Our name, as other clients see it in a claim (ties go to the name sorting first).
 local function selfKey(self)
@@ -390,24 +387,35 @@ function M:ReceivePriceCheckClaim(prefix,msg,channel,sender)
  local who=self.SharingNameKey and self.SharingNameKey(sender) or sender:lower()
  if not who or who==selfKey(self) then return end -- our own claim echoed back
  local k=place(channel,nil)..'|'..name:lower()
+ local t=now()
+ -- Forget old asks now and then.
+ PC.claimCount=(PC.claimCount or 0)+1
+ if PC.claimCount%50==0 then
+  for ck,list in pairs(PC.claims) do local last=list[#list];if not last or t-last.t>30 then PC.claims[ck]=nil end end
+  for who,list in pairs(PC.askers) do local last=list[#list];if not last or t-last>60 then PC.askers[who]=nil end end
+ end
  local list=PC.claims[k] or {};PC.claims[k]=list
- local t=now();local keep={}
+ local keep={}
  for _,c in ipairs(list) do if t-c.t<10 and c.who~=who then keep[#keep+1]=c end end
  keep[#keep+1]={at=at,who=who,t=t};PC.claims[k]=keep
 end
 M:RegisterHandler('CHAT_MSG_ADDON',function(self,_,...) self:ReceivePriceCheckClaim(...) end)
--- Someone else claimed this ask with a fresher scan (or the same one and a name
--- that sorts first), or, when we have no price, anyone with a price claimed it.
-function M:PriceCheckOutclaimed(r)
- if r.channel=='WHISPER' then return false end
+-- How many players claimed this ask ahead of us: a fresher scan, or the same
+-- one and a name that sorts first. No price (0) loses to any price.
+function M:PriceCheckRank(r)
+ if r.channel=='WHISPER' then return 0 end
  local me=selfKey(self) or '~'
+ local mine=r.has and (tonumber(r.at) or TSM_ONLY) or 0
+ local ahead,seen=0,{}
  for _,c in ipairs(PC.claims[r.key] or {}) do
-  if c.t>=r.asked-1 then
-   if not r.has or c.at>r.at or (c.at==r.at and c.who<me) then return true end
+  if c.t>=r.asked-1 and not seen[c.who] then
+   seen[c.who]=true
+   if c.at>mine or (c.at==mine and c.who<me) then ahead=ahead+1 end
   end
  end
- return false
+ return ahead
 end
+function M:PriceCheckOutclaimed(r) return self:PriceCheckRank(r)>0 end
 function M:QueueTypedPriceCheck(q,channel,target,sender,count)
  local key,name,id=self:FindPriceCheckItem(q)
  if key~=nil then
@@ -448,15 +456,17 @@ function M:PriceCheckFlush()
    local send=(C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
    if other and other>=r.asked then
     if PC.last then PC.last.reason='another client answered first' end
-   elseif self:PriceCheckOutclaimed(r) then
-    if PC.last then PC.last.reason='another player has a fresher scan and answers' end
+   elseif not r.backup and self:PriceCheckOutclaimed(r) then
+    -- Stay quiet, but cover for the winner if their reply never shows up.
+    r.backup=true;r.due=t+BACKUP_WAIT*self:PriceCheckRank(r)+math.random()*0.3;keep[#keep+1]=r
+    if PC.last then PC.last.reason='another player (or your other character) has a fresher scan and answers' end
    elseif send then
     -- At most one reply a second.
     if PC.lastSend and t-PC.lastSend<1 then r.due=PC.lastSend+1;keep[#keep+1]=r
     else
      PC.lastSend=t
      local ok,err=pcall(send,r.text,r.channel,nil,r.target)
-     if PC.last then PC.last.reason=ok and ('sent to '..r.channel..(r.target and (' '..r.target) or '')) or ('send failed: '..tostring(err)) end
+     if PC.last then PC.last.reason=ok and ((r.backup and 'their reply never came; ' or '')..'sent to '..r.channel..(r.target and (' '..r.target) or '')) or ('send failed: '..tostring(err)) end
      if not ok and not PC.errorShown then PC.errorShown=true;self:Print('Price check reply failed: '..tostring(err)) end
     end
    end
