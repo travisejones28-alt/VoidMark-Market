@@ -178,7 +178,7 @@ PASS 1.9.6 Bank sync header updates on every view without a full redraw
 PASS 1.9.6 Unanswered probes retry within a minute and an offline notice waits only 1m
 PASS 1.9.12 scans get a larger frame budget only while scanning at the AH, out of combat
 PASS 1.9.12 player identity is read once per scan, missing items are requested, timing is reported
-BENCH scan: 124 frames (2.1s at 60fps, 4.1s at 30fps), worst frame 12.3ms, cpu 1.18s | after:share-scan=33 done=1 model=68 processing=22
+BENCH scan: 102 frames (1.7s at 60fps, 3.4s at 30fps), worst frame 12.2ms, cpu 1.04s | after:share-scan=20 done=1 model=57 processing=24
 PASS BENCH full scan frames (25k auctions, 5k items, 8k stored)
 PASS 1.9.13 history stores only the fields it needs; latest keeps the full snapshot
 PASS 1.9.13 history saved by older versions is shrunk once at login without losing prices
@@ -335,7 +335,10 @@ PASS 1.23.35 typed price checks: "price check bronze bar" without a link
 PASS 1.23.36 typed price checks forgive typos
 PASS 1.23.36 typed price check finds items a full scan saved without a name (Tin Ore)
 PASS 1.23.37 price check sweep: amounts, several items, how-to, instance chat, limits, listed count, names kept
-PASS 1.23.43 paired characters both online: only one answers in guild/party; whispers always answered
+PASS 1.24.2 paired characters: claims decide who answers; a partner not in the group never silences you
+PASS 1.24.2 backup: the claim winner never answers -> next in line does; winner answers -> stay quiet
+PASS 1.24.2 no price: claims 0, loses to any price, only one no-data client answers
+PASS 1.24.2 three clients hear one guild ask: exactly one reply, from the freshest scan
 PASS 1.23.44 other players with Market: freshest scan answers via hidden claims, others stay quiet
 PASS 1.23.37 unnamed scanned items are queued for slow name loading
 PASS 1.23.45 an empty realm name at load never sends prices to an empty "|Horde" copy
@@ -353,4 +356,4 @@ PASS 1.24.1 Inbound: a sold stack priced for the whole stack is not multiplied b
 PASS 1.24.1 Inbound: a sold stack with no known price is divided by the stack
 PASS 1.23.39 mail subject fills from attachments, never overwrites typed text
 PASS Help lists every /vmm command and opens from /vmm help and Settings
-ALL 352 TESTS PASSED
+ALL 355 TESTS PASSED

@@ -204,31 +204,121 @@ check('1.23.37 price check sweep: amounts, several items, how-to, instance chat,
  assert(#sent-n<=6,'spam answered '..(#sent-n))
  SendChatMessage=nil;C_Timer=oldTimer;C_Item=oldC
 end)
-check('1.23.43 paired characters both online: only one answers in guild/party; whispers always answered',function()
+check('1.24.2 paired characters: claims decide who answers; a partner not in the group never silences you',function()
+ VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()
+ local sent,addon={},{};SendChatMessage=function(t,ch,_,to) sent[#sent+1]={t,ch,to} end
+ local oldTimer,oldChat=C_Timer,C_ChatInfo;C_Timer=nil
+ C_ChatInfo={SendAddonMessage=function(prefix,msg,ch) addon[#addon+1]={prefix,msg,ch} end,RegisterAddonMessagePrefix=function() return true end}
+ local PC=M.priceCheck;PC.pending={};PC.answered={};PC.sent={};PC.lastSend=nil;PC.askers={};PC.claims={}
+ local scanAt=time()-60
+ M.db.market['b']={marketKey='b',itemID=2841,name='Bronze Bar',lastSeen=scanAt,latest={floor=189,quantity=40},observations=1}
+ local oldName,oldOnline=M.PlayerCharacterName,M.PartnerOnline
+ M.PlayerCharacterName=function() return 'Voidmark Soulreaver' end;M.PartnerOnline=function() return true end
+ M.db.syncPeer='Voidmark Bank'
+ local function ask(ev,claim)
+  sent={};PC.sent={};PC.claims={};PC.pending={};PC.answered={};advance(3)
+  emit(ev,'pc bronze bar','Guildie')
+  if claim then emit('CHAT_MSG_ADDON','VMMPC','C\tbronze bar\t'..claim,ev=='CHAT_MSG_PARTY' and 'PARTY' or 'GUILD','Voidmark Bank') end
+  advance(2);M:PriceCheckFlush()
+ end
+ -- Bank online but not in this party (no claim): the main answers.
+ ask('CHAT_MSG_PARTY');assert(#sent==1 and sent[1][2]=='PARTY','bank not in the party: main answers')
+ -- Bank in guild with the same (synced) scan: Bank sorts first and answers.
+ ask('CHAT_MSG_GUILD',scanAt);assert(#sent==0,'bank answers this one')
+ -- Bank's scan is older than the main's own: the main answers.
+ ask('CHAT_MSG_GUILD',scanAt-900);assert(#sent==1)
+ -- Whispers are always answered.
+ sent={};PC.sent={};PC.pending={};advance(3);emit('CHAT_MSG_WHISPER','pc bronze bar','Asker');advance(1);M:PriceCheckFlush()
+ assert(#sent==1 and sent[1][2]=='WHISPER')
+ M.PlayerCharacterName,M.PartnerOnline=oldName,oldOnline;C_Timer,C_ChatInfo=oldTimer,oldChat;M.db.syncPeer=nil
+end)
+check('1.24.2 backup: the claim winner never answers -> next in line does; winner answers -> stay quiet',function()
  VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()
  local sent={};SendChatMessage=function(t,ch,_,to) sent[#sent+1]={t,ch,to} end
- local oldTimer=C_Timer;C_Timer=nil
- local PC=M.priceCheck;PC.pending={};PC.answered={};PC.sent={};PC.lastSend=nil;PC.askers={}
- M.db.market['b']={marketKey='b',itemID=2841,name='Bronze Bar',lastSeen=time()-60,latest={floor=189,quantity=40},observations=1}
- local oldName,oldOnline=M.PlayerCharacterName,M.PartnerOnline
- local me,online='Voidmark Soulreaver',true
- M.PlayerCharacterName=function() return me end;M.PartnerOnline=function() return online end
- local function ask(ev,who) PC.sent={};advance(3);emit(ev,'pc bronze bar',who or 'Guildie');advance(3);M:PriceCheckFlush() end
- -- Soulreaver, bank online: the bank answers, Soulreaver stays quiet.
- M.db.syncPeer='Voidmark Bank'
- ask('CHAT_MSG_GUILD');assert(#sent==0,'main stays quiet while the bank is on')
- ask('CHAT_MSG_PARTY');assert(#sent==0)
- ask('CHAT_MSG_WHISPER','Asker');assert(#sent==1 and sent[1][2]=='WHISPER','whispers to this character are still answered')
- -- Bank side of the same pair: it answers.
- sent={};me='Voidmark Bank';M.db.syncPeer='Voidmark Soulreaver'
- ask('CHAT_MSG_GUILD');assert(#sent==1 and sent[1][2]=='GUILD',tostring(#sent))
- -- Bank offline: Soulreaver answers.
- sent={};me='Voidmark Soulreaver';M.db.syncPeer='Voidmark Bank';online=false
- ask('CHAT_MSG_GUILD');assert(#sent==1 and sent[1][2]=='GUILD')
- -- Not paired: answers as before.
- sent={};M.db.syncPeer=nil;online=true
- ask('CHAT_MSG_GUILD');assert(#sent==1)
- M.PlayerCharacterName,M.PartnerOnline=oldName,oldOnline;C_Timer=oldTimer
+ local oldTimer,oldChat=C_Timer,C_ChatInfo;C_Timer=nil
+ C_ChatInfo={SendAddonMessage=function() end,RegisterAddonMessagePrefix=function() return true end}
+ local PC=M.priceCheck;PC.pending={};PC.answered={};PC.sent={};PC.lastSend=nil;PC.askers={};PC.claims={}
+ local scanAt=time()-60
+ M.db.market['b']={marketKey='b',itemID=2841,name='Bronze Bar',lastSeen=scanAt,latest={floor=189,quantity=40},observations=1}
+ local oldName=M.PlayerCharacterName;M.PlayerCharacterName=function() return 'Voidmark Soulreaver' end
+ -- Fresher claim, then silence: we answer after the backup wait.
+ advance(3);emit('CHAT_MSG_GUILD','pc bronze bar','Guildie')
+ emit('CHAT_MSG_ADDON','VMMPC','C\tbronze bar\t'..(scanAt+100),'GUILD','Other Guy')
+ advance(2);M:PriceCheckFlush();assert(#sent==0,'waits for the winner')
+ advance(3);M:PriceCheckFlush();assert(#sent==1,'covers for a silent winner')
+ assert(PC.last.reason:find('never came',1,true),PC.last.reason)
+ -- Winner answers: we never do.
+ sent={};PC.sent={};PC.claims={};PC.pending={};advance(5)
+ emit('CHAT_MSG_GUILD','pc bronze bar','Guildie')
+ emit('CHAT_MSG_ADDON','VMMPC','C\tbronze bar\t'..(scanAt+100),'GUILD','Other Guy')
+ advance(2);M:PriceCheckFlush()
+ emit('CHAT_MSG_GUILD','VoidMark price: [Bronze Bar] 1s 89c (40 seen during last scan (1m ago))','Other Guy')
+ advance(10);M:PriceCheckFlush();assert(#sent==0,'winner answered')
+ M.PlayerCharacterName=oldName;C_Timer,C_ChatInfo=oldTimer,oldChat
+end)
+check('1.24.2 no price: claims 0, loses to any price, only one no-data client answers',function()
+ VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()
+ local sent,addon={},{};SendChatMessage=function(t,ch,_,to) sent[#sent+1]={t,ch,to} end
+ local oldTimer,oldChat=C_Timer,C_ChatInfo;C_Timer=nil
+ C_ChatInfo={SendAddonMessage=function(prefix,msg,ch) addon[#addon+1]={prefix,msg,ch} end,RegisterAddonMessagePrefix=function() return true end}
+ local PC=M.priceCheck;PC.pending={};PC.answered={};PC.sent={};PC.lastSend=nil;PC.askers={};PC.claims={}
+ local oldName=M.PlayerCharacterName;M.PlayerCharacterName=function() return 'Voidmark Soulreaver' end
+ local link='|cffffffff|Hitem:2841::::::::60:::::|h[Bronze Bar]|h|r'
+ advance(3);emit('CHAT_MSG_GUILD','pc '..link,'Guildie')
+ assert(addon[1] and addon[1][2]=='C\tbronze bar\t0',tostring(addon[1] and addon[1][2]))
+ -- Another no-data client sorting first: it answers, we back it up only if it never does.
+ emit('CHAT_MSG_ADDON','VMMPC','C\tbronze bar\t0','GUILD','Aaron')
+ advance(4);M:PriceCheckFlush();assert(#sent==0)
+ emit('CHAT_MSG_GUILD','VoidMark price: [Bronze Bar] no scan data','Aaron')
+ advance(10);M:PriceCheckFlush();assert(#sent==0)
+ -- Alone with no data: we say so.
+ sent={};addon={};PC.sent={};PC.claims={};PC.pending={};PC.answered={};advance(5)
+ emit('CHAT_MSG_GUILD','pc '..link,'Guildie');advance(4);M:PriceCheckFlush()
+ assert(#sent==1 and sent[1][1]:find('no scan data',1,true))
+ M.PlayerCharacterName=oldName;C_Timer,C_ChatInfo=oldTimer,oldChat
+end)
+-- Two of your clients plus a guildie, all hearing the same guild ask: exactly one reply.
+check('1.24.2 three clients hear one guild ask: exactly one reply, from the freshest scan',function()
+ VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()
+ local oldTimer,oldChat,oldName=C_Timer,C_ChatInfo,M.PlayerCharacterName;C_Timer=nil
+ local PC=M.priceCheck
+ local scanAt=time()-60
+ M.db.market['b']={marketKey='b',itemID=2841,name='Bronze Bar',lastSeen=scanAt,latest={floor=189,quantity=40},observations=1}
+ -- Each client: own name, own scan time, own pending/claims state. Swap state in/out.
+ local clients={{name='Voidmark Bank',at=scanAt},{name='Voidmark Soulreaver',at=scanAt},{name='Crone Forever',at=scanAt-3600}}
+ local chat,addonQ={},{}
+ for _,c in ipairs(clients) do c.st={pending={},answered={},sent={},askers={},claims={}} end
+ local function as(c,fn)
+  for k,v in pairs(c.st) do PC[k]=v end;PC.lastSend=c.lastSend
+  M.PlayerCharacterName=function() return c.name end
+  M.db.market.b.lastSeen=c.at
+  SendChatMessage=function(t,ch) chat[#chat+1]={t,ch,c.name} end
+  C_ChatInfo={SendAddonMessage=function(p,m,ch) addonQ[#addonQ+1]={p,m,ch,c.name} end,RegisterAddonMessagePrefix=function() return true end}
+  fn()
+  for k in pairs(c.st) do c.st[k]=PC[k] end;c.lastSend=PC.lastSend
+ end
+ local function deliver()
+  local q=addonQ;addonQ={}
+  for _,m in ipairs(q) do for _,c in ipairs(clients) do as(c,function() emit('CHAT_MSG_ADDON',m[1],m[2],m[3],m[4]) end) end end
+  local q2=chat;chat={}
+  for _,m in ipairs(q2) do for _,c in ipairs(clients) do as(c,function() emit('CHAT_MSG_GUILD',m[1],m[3]) end) end;chat[#chat+1]=m end
+  return q2
+ end
+ advance(5)
+ for _,c in ipairs(clients) do as(c,function() emit('CHAT_MSG_GUILD','pc bronze bar','Someone') end) end
+ deliver()
+ local replies={}
+ for _=1,20 do
+  advance(0.5)
+  for _,c in ipairs(clients) do as(c,function() M:PriceCheckFlush() end) end
+  local before=#chat
+  local q=deliver()
+  for i=1,#q do replies[#replies+1]=q[i] end
+  chat={}
+ end
+ assert(#replies==1,'replies: '..#replies)
+ assert(replies[1][3]=='Voidmark Bank',replies[1][3])
+ M.PlayerCharacterName=oldName;C_Timer,C_ChatInfo=oldTimer,oldChat;SendChatMessage=nil
 end)
 check('1.23.44 other players with Market: freshest scan answers via hidden claims, others stay quiet',function()
  VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()
@@ -243,7 +333,7 @@ check('1.23.44 other players with Market: freshest scan answers via hidden claim
  M.PlayerCharacterName=function() return 'Voidmark Soulreaver' end;M.PartnerOnline=function() return false end
  M.db.syncPeer=nil
  local function round(claim,ev)
-  sent={};addon={};PC.sent={};PC.claims={};advance(3)
+  sent={};addon={};PC.sent={};PC.claims={};PC.pending={};advance(3)
   emit(ev or 'CHAT_MSG_GUILD','pc bronze bar','Guildie')
   if claim then emit('CHAT_MSG_ADDON','VMMPC','C\tbronze bar\t'..claim.at,'GUILD',claim.who) end
   advance(2);M:PriceCheckFlush()
