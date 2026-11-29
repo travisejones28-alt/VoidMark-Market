@@ -2,6 +2,8 @@
 - Your two characters no longer use the "partner online, stay quiet" rule. It could silence both: e.g. Bank online but not in that party, or Bank with guild replies off, and nobody answered. Both now use the same hidden claims as everyone else: the freshest scan answers; same scan (bank sync) goes to Voidmark Bank.
 - If the winner's reply never shows up (left the group, disconnected, lag), the next in line answers about 2.5s later. If the winner does answer, everyone else stays quiet.
 - Players with no price for the item claim too, so only one "no scan data" reply goes out, and any real price beats it. A TSM-only answer beats "no scan data" but loses to any scan.
+- Works from any character: an alt answers price checks the same way Bank or Soulreaver does.
+- Bank sync works when one side is on an alt. The alt shares its account's saved data, so it carries that account's sync ID; the paired character accepts it as the partner for that session (a character without the ID is still refused). Status shows "Bank sync: connected (on Voidmark Herbstorage)". When the alt logs off or the real character logs on, it goes back to normal.
 - Update both accounts; guildmates on 1.23.44+ still work together with this version.
 
 ## 1.24.1 - Inbound gold counted sold stacks twice
