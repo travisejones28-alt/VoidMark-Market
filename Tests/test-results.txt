@@ -178,7 +178,7 @@ PASS 1.9.6 Bank sync header updates on every view without a full redraw
 PASS 1.9.6 Unanswered probes retry within a minute and an offline notice waits only 1m
 PASS 1.9.12 scans get a larger frame budget only while scanning at the AH, out of combat
 PASS 1.9.12 player identity is read once per scan, missing items are requested, timing is reported
-BENCH scan: 124 frames (2.1s at 60fps, 4.1s at 30fps), worst frame 12.3ms, cpu 1.18s | after:share-scan=33 done=1 model=68 processing=22
+BENCH scan: 65 frames (1.1s at 60fps, 2.2s at 30fps), worst frame 12.1ms, cpu 0.62s | after:share-scan=15 done=1 model=39 processing=10
 PASS BENCH full scan frames (25k auctions, 5k items, 8k stored)
 PASS 1.9.13 history stores only the fields it needs; latest keeps the full snapshot
 PASS 1.9.13 history saved by older versions is shrunk once at login without losing prices
@@ -351,6 +351,7 @@ PASS 1.24.0 Disenchant scan reprices on Refresh, stops on AH close, and the snip
 PASS 1.24.0 Disenchant window shows live hits, click opens the buy page, /vmm de scan works
 PASS 1.24.1 Inbound: a sold stack priced for the whole stack is not multiplied by the stack again
 PASS 1.24.1 Inbound: a sold stack with no known price is divided by the stack
+PASS 1.24.2 Price check: no-data clients stay quiet in guild; a linked item finds its scan by name
 PASS 1.23.39 mail subject fills from attachments, never overwrites typed text
 PASS Help lists every /vmm command and opens from /vmm help and Settings
-ALL 352 TESTS PASSED
+ALL 353 TESTS PASSED

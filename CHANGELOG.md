@@ -1,3 +1,7 @@
+## 1.24.2 - Guild price checks: no more "no scan data" pile-ons
+- In guild/party, a character with no price for the item now stays quiet instead of saying "no scan data" (it read as "none on the AH", and every character without data said it, so two answered). Whispers still say it.
+- A linked item whose link differs slightly from the scanned copy (level/suffix fields) is now found by its name before giving up.
+
 ## 1.24.1 - Inbound gold counted sold stacks twice
 - Forever reports a sold auction's price for the whole stack, so Listings showed 30 Illusion Dust at 4g 83s 90c "each" and Inbound multiplied it by 30 again (529g instead of about 51g). Sold stacks are now read as price each (checked against your still-listed copies, your last post, then the market), so Price/unit, Inbound and sale alerts show the real amounts.
 

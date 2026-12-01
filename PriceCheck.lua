@@ -16,7 +16,7 @@ local _,M=...
 -- this item from a scan at time T") and waits about a second; the freshest
 -- claim answers, the others stay quiet (ties: name that sorts first). Older
 -- versions without claims: stay quiet if someone already answered that item.
--- A client with no price waits longer and never answers over a claim.
+-- A client with no price stays quiet in guild/party (1.24.2); whispers still hear it.
 local PREFIX='VoidMark price:'
 local CHANNELS={
  CHAT_MSG_PARTY={'PARTY','priceCheckParty'},CHAT_MSG_PARTY_LEADER={'PARTY','priceCheckParty'},
@@ -263,7 +263,7 @@ end
 -- The answer -----------------------------------------------------------------
 -- display: the link, or "[Name]" for a typed name (with key/name/id from the
 -- lookup). Returns the reply and whether we had a price.
-function M:PriceCheckReply(display,key,name,id,count)
+function M:PriceCheckReply(display,key,name,id,count,lookup)
  if not self.db then return nil end
  if not name then key=self:LinkIdentity(display);name=self:LinkName(display);id=itemID(display) end
  count=tonumber(count) or 1
@@ -284,6 +284,14 @@ function M:PriceCheckReply(display,key,name,id,count)
   return self:PlainCoins(each)..' ('
  end
  if not p or not self:Finite(p.floor,1,1e12) then
+  -- 1.24.2: a linked item can carry a different key (level/suffix fields)
+  -- than the copy the scan saved; look it up by name before saying no data.
+  if not lookup and name then
+   local k2,n2,id2=self:FindPriceCheckItem(name)
+   if k2~=nil and k2~=key and type(n2)=='string' and n2:lower()==name:lower() then
+    return self:PriceCheckReply(display,k2,n2,id2,count,true)
+   end
+  end
   if tp then return cap(head..price(tp)..(count>1 and ', ' or '')..'TSM)'),true,0 end
   return cap(PREFIX..' '..display..' no scan data'),false
  end
@@ -366,6 +374,12 @@ function M:HandlePriceCheckInner(event,msg,sender)
 end
 function M:QueuePriceCheckReply(channel,target,name,text,has,at)
  if not name or not text or #PC.pending>=MAX_PENDING then return end
+ -- 1.24.2: in guild/party a client without a price stays quiet. "no scan data"
+ -- there read as "none on the AH" and every client without data said it.
+ if channel~='WHISPER' and not has then
+  if PC.last then PC.last.reason='no price in your scans, stayed quiet ('..channel..')' end
+  return
+ end
  local t=now()
  local k=place(channel,target)..'|'..name
  if PC.sent[k] and t-PC.sent[k]<REPEAT then return end
