@@ -1,3 +1,6 @@
+## 1.26.8 - Searching an item updates its price
+- Searching an item in Blizzard's Buy tab or Auctionator's Shopping tab now saves the live lowest price and how many are up, so a price check right after a search is current ("10,406 seen ... just now"). Market's own searches already did this.
+
 ## 1.26.7
 - `/vmm auctionator` also shows how many items from the last scan could not be stored.
 

@@ -28,6 +28,13 @@ check('1.26.5 Non-gear items use their plain key from summary scans; split keys 
  m.mixedVariants=true;assert(M:VariantPrice(3575,'Iron Bar','Iron Bar')=='suffix','mixed keys keep per-name prices')
  m.mixedVariants=nil
  M:ItemPriceReport('iron bar')
+ -- 1.26.8: a search in Blizzard's Buy tab (not Market's) is a fresh price.
+ local A=C_AuctionHouse;local oi,oq=A.GetCommoditySearchResultInfo,A.GetCommoditySearchResultsQuantity
+ A.GetCommoditySearchResultInfo=function(id,i) if id==3575 and i==1 then return {unitPrice=335,quantity=296} end end
+ A.GetCommoditySearchResultsQuantity=function() return 10406 end
+ M.queue.active=nil;advance(5);emit('COMMODITY_SEARCH_RESULTS_UPDATED',3575)
+ text=M:PriceCheckReply('|cffffffff|Hitem:3575::::::::60:::::::|h[Iron Bar]|h|r');assert(text:find('3s 35c',1,true) and text:find('10,406',1,true),text)
+ A.GetCommoditySearchResultInfo,A.GetCommoditySearchResultsQuantity=oi,oq
  C_Item=oldItem
 end)
 end

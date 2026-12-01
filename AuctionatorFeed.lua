@@ -389,3 +389,45 @@ function M:ItemPriceReport(q)
  end
  if n==0 then self:Print('No saved price named "'..q..'".') end
 end
+
+-- 1.26.8: any search you do counts as a fresh price -------------------------
+-- Searching an item in Blizzard's Buy tab or Auctionator's Shopping tab shows
+-- the live lowest price and how many are up. Market now keeps that too (as it
+-- did for its own retired Shopping tab), so price checks right after a search
+-- say "just now" instead of the last full scan's time.
+-- Only searches Market didn't send itself (its own are read by its AH queue).
+local function ownRequest(self,kinds)
+ local r=self.queue and self.queue.active
+ return r and kinds[r.kind]
+end
+function M:NoteOutsideCommoditySearch(itemID)
+ itemID=tonumber(itemID);local A=C_AuctionHouse
+ if not itemID or self.persistenceBlocked or not self.db or type(A)~='table' then return end
+ if ownRequest(self,{search=true}) then return end
+ if type(A.GetCommoditySearchResultInfo)~='function' then return end
+ local ok,info=pcall(A.GetCommoditySearchResultInfo,itemID,1)
+ if not ok or type(info)~='table' or not self:Finite(info.unitPrice,1,1e12) then return end
+ local qty
+ if type(A.GetCommoditySearchResultsQuantity)=='function' then local okq,q=pcall(A.GetCommoditySearchResultsQuantity,itemID);if okq then qty=tonumber(q) end end
+ self:RecordLiveFloor(self:Key(itemID),info.unitPrice,qty)
+end
+function M:NoteOutsideBrowse()
+ local A=C_AuctionHouse
+ if self.persistenceBlocked or not self.db or type(A)~='table' or type(A.GetBrowseResults)~='function' then return end
+ if ownRequest(self,{browse=true,browsemore=true}) or (self.snipe and self.snipe.round) then return end
+ local ok,list=pcall(A.GetBrowseResults);if not ok or type(list)~='table' then return end
+ -- A whole-AH browse (Auctionator's scan) is handled by the scan import.
+ if #list>500 then return end
+ for _,b in ipairs(list) do
+  local key=type(b)=='table' and self:BrowseKey(b.itemKey)
+  if key~=nil and self:Finite(b.minPrice,1,1e12) then self:RecordLiveFloor(key,b.minPrice,b.totalQuantity) end
+ end
+end
+-- First in line, so Market's own request is still marked active when we look
+-- (its AH queue closes the request in a later handler for the same event).
+local function first(event,fn)
+ M:RegisterHandler(event,fn)
+ local list=M.eventHandlers[event];table.remove(list);table.insert(list,1,fn)
+end
+first('COMMODITY_SEARCH_RESULTS_UPDATED',function(self,_,itemID) pcall(self.NoteOutsideCommoditySearch,self,itemID) end)
+first('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED',function(self) if not self:AuctionatorBusy() then pcall(self.NoteOutsideBrowse,self) end end)
