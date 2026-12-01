@@ -1,3 +1,6 @@
+## 1.26.6 - Price checks use the newest scan, not an older per-name price
+- Fix: Market also keeps a price per item name (for gear whose suffixes share one key). For items like Iron Bar, that older per-name price (3h old) was answering price checks even after a newer scan, because Auctionator's summary scan didn't refresh it. A newer scan of the same item now always wins. Gear with several suffixes still uses each suffix's own price.
+
 ## 1.26.5 - Auctionator scans now update the prices price checks read
 - Fix: Auctionator's summary scan filed items that aren't gear (bars, herbs, cloth...) under a second key with an item level, so price checks kept reading the older price ("Iron Bar ... (3h ago)" right after a scan). They now use the same key as everything else. The sniper, flip searches and your listings use the same rule.
 - One time, at login: prices already filed under the second key are folded back into the normal one (newer price wins, history kept).

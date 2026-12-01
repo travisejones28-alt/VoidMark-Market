@@ -328,7 +328,14 @@ function M:VariantPrice(key,fullName,base)
   return 'key'
  end
  local sf=type(m.suffixFloors)=='table' and m.suffixFloors[fullName]
- if type(sf)=='table' and self:Finite(sf.floor,1,1e12) then return 'suffix',sf end
+ if type(sf)=='table' and self:Finite(sf.floor,1,1e12) then
+  -- 1.26.6: a newer scan of this same item (one name only, e.g. an Auctionator
+  -- summary scan that had no name loaded) wins over its older per-name price.
+  -- Iron Bar kept answering with the per-name price from 3 hours before.
+  if not m.mixedVariants and (tonumber(sf.at) or 0)<(tonumber(m.lastSeen) or 0)
+   and type(m.name)=='string' and m.name:lower()==fullName:lower() then return 'key' end
+  return 'suffix',sf
+ end
  local name=type(m.name)=='string' and m.name or nil
  if m.mixedVariants then
   -- Mixed key and this name wasn't listed in that scan.

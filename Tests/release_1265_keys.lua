@@ -21,6 +21,12 @@ check('1.26.5 Non-gear items use their plain key from summary scans; split keys 
  assert(M.db.market['3575:s0:l30:p0']==nil and M.db.market['9999:s0:l30:p0'] and M.db.sharedPrices[3575].floor==290)
  assert(M:FixSplitPlainKeys()==0,'only once')
  local text=M:PriceCheckReply('|cffffffff|Hitem:3575::::::::60:::::::|h[Iron Bar]|h|r');assert(text:find('2s 90c',1,true) and text:find('4,000 seen',1,true),text)
+ -- An older per-name price never hides a newer scan of the same item (1.26.6).
+ m.suffixFloors={['Iron Bar']={floor=320,quantity=3373,at=time()-3*3600}};m.mixedVariants=nil
+ text=M:PriceCheckReply('|cffffffff|Hitem:3575::::::::60:::::::|h[Iron Bar]|h|r');assert(text:find('2s 90c',1,true) and not text:find('3h',1,true),text)
+ text=M:PriceCheckReply('[Iron Bar]',3575,'Iron Bar',3575);assert(text:find('2s 90c',1,true),text)
+ m.mixedVariants=true;assert(M:VariantPrice(3575,'Iron Bar','Iron Bar')=='suffix','mixed keys keep per-name prices')
+ m.mixedVariants=nil
  M:ItemPriceReport('iron bar')
  C_Item=oldItem
 end)
