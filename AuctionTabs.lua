@@ -8,9 +8,8 @@ local _, M = ...
 -- (the Flips tab was removed in 1.12.0)
 -- plus one VoidMark tab for everything else (scanning, history, settings...).
 local sections = {
-  {key='shopping', label='Shopping', root='browse'},
-  {key='selling', label='Selling', root='selling'},
-  {key='cancelling', label='Listings', root='my auctions'},  -- key kept for saved settings
+  -- 1.25.0: Shopping, Selling and Listings retired (Auctionator does them).
+  {key='snipe', label='Snipe', root='snipe'},
   {key='flipledger', label='Flip Ledger', id='FlipLedger', root='flip ledger'},
   {key='voidmark', label='VoidMark'},
 }

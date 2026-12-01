@@ -57,7 +57,7 @@ function M:InitializeSimpleTradingUI(f,button,label)
  self.toolsFrame=CreateFrame('Frame',nil,f);self.toolsFrame:SetPoint('TOPLEFT',18,-151);self.toolsFrame:SetSize(998,465)
  label(self.toolsFrame,'MARKET TOOLS',0,0,800,'GameFontNormalLarge')
  local tools={{'Scan overview','market','Scan totals and your gold'}, {'Bank sync','sync','Connection, transfer progress and pairing'},
-  {'Saved shopping lists','shopping','Manage lists and target prices'}, {'Flip opportunities','opportunities','Resale candidates and filters'},
+  {'Mispost sniper','snipe','Underpriced listings worth buying to resell'}, {'Flip opportunities','opportunities','Resale candidates and filters'},
   {'Purchase queue','review','Items saved for later'}, {'Price history','banker','Scan changes and watch alerts'},
   {'Investments','investments','Tracked purchases and cost'}, {'Ledger','ledger','Recorded buys and sales'},
   {'Settings','settings','Trading limits and display'}, {'Diagnostics','diagnostics','Detailed error and scan reports'},
@@ -101,7 +101,7 @@ function M:RenderSimpleTradingUI(view)
   self.searchListButton:SetEnabled(self.shoppingListMode and self.ahOpen and true or false)
   for i,b in ipairs(self.listButtons) do b.listName=names[i];b:SetShown(names[i]~=nil);if names[i] then b:SetText((self.shoppingListMode and self.activeList==names[i] and '> ' or '')..names[i]) end end
  end
- local paged=view=='browse' or view=='vendor' or view=='shopping' or view=='opportunities' or view=='selling' or view=='my auctions' or view=='ledger' or view=='review' or view=='post review' or view=='investments' or view=='crafting'
+ local paged=view=='snipe' or view=='browse' or view=='vendor' or view=='shopping' or view=='opportunities' or view=='selling' or view=='my auctions' or view=='ledger' or view=='review' or view=='post review' or view=='investments' or view=='crafting'
  self.prevButton:SetShown(paged);self.nextButton:SetShown(paged);self.pageText:SetShown(paged)
  self.searchButton:SetShown(view=='browse');self.savedListButton:SetShown(view=='shopping')
  local searchable=view=='browse' or view=='vendor' or view=='opportunities' or view=='crafting' or view=='shopping'
@@ -125,7 +125,7 @@ end
 -- Docked from Shopping/Selling/Cancelling the screen stands alone like an
 -- Auctionator tab (only a BACK button for sub-screens). The VoidMark tab shows
 -- the remaining sections. The standalone /vmm window shows everything.
-local tradingViews={browse=true,selling=true,['my auctions']=true}
+local tradingViews={browse=true,selling=true,['my auctions']=true,snipe=true}
 function M:LayoutNavigation(view)
  local section=self.auctionDock and self.dockSection
  local x=0

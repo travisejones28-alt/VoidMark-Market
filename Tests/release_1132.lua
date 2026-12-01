@@ -1,8 +1,8 @@
 return function(M,check,jobs,advance,emit)
 check('1.13.2 Listings tab name; your auctions load first; bank sync runs last',function()
  -- Tab label (internal key unchanged for saved settings).
- local tab;for _,s in ipairs(M.auctionSections) do if s.root=='my auctions' then tab=s end end
- assert(tab.label=='Listings' and tab.key=='cancelling','tab label')
+ -- 1.25.0: the Listings tab is retired (Auctionator cancels).
+ for _,s in ipairs(M.auctionSections) do assert(s.root~='my auctions','Listings tab retired') end
  -- Owned auctions jump ahead of name/list searches in the AH queue.
  local q=M.queue;local saved=q.waiting;q.waiting={}
  local oldPump=M.PumpQueue;M.PumpQueue=function() end

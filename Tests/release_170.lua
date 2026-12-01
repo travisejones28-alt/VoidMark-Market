@@ -88,9 +88,11 @@ end)
 
 check('1.7 navigation exposes Shopping, Selling, Scanning, History and Settings; Safe Mode is gone',function()
  reset()
- for _,view in ipairs({'browse','selling','my auctions','market','banker','settings','vendor','crafting','tools'}) do
+ for _,view in ipairs({'snipe','market','banker','settings','vendor','crafting','tools'}) do
   assert(M.navigation[view],'missing nav '..view)
  end
+ -- 1.25.0: Shopping/Selling/Listings retired (Auctionator).
+ for _,view in ipairs({'browse','selling','my auctions'}) do assert(not M.navigation[view],'retired nav '..view) end
  assert(M.navigation.market.text=='SCANNING' and M.navigation.banker.text=='HISTORY' and M.navigation.settings.text=='SETTINGS')
  M:SetView('market');M:RenderUI();assert(M.scanButton:IsShown() and M.historyAction:IsShown())
  M:SetView('banker');M:RenderUI();assert(M.historyAction:IsShown())

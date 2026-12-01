@@ -77,7 +77,7 @@ function M:SnipeAlert(hit)
  for i=#s.hits,1,-1 do if s.hits[i].marketKey==hit.marketKey then table.remove(s.hits,i) end end
  table.insert(s.hits,1,hit);while #s.hits>MAX_HITS do table.remove(s.hits) end
  if self.db.settings.snipeSound~=false and self.PlaySaleSound and GetTime()>=(s.chimeAt or 0) then s.chimeAt=GetTime()+15;pcall(self.PlaySaleSound,self) end
- local text=('|cff40ff40MISPOST|r %s at %s - normally %s (%d%%), about +%s. Shopping > Snipe Hits to buy.')
+ local text=('|cff40ff40MISPOST|r %s at %s - normally %s (%d%%), about +%s. Snipe tab: click it to buy in Auctionator.')
   :format(hit.name,self:Coins(hit.floor),self:Coins(hit.ref),hit.pct,self:Coins(hit.gain))
  self:Print(text)
  if UIErrorsFrame and UIErrorsFrame.AddMessage then pcall(UIErrorsFrame.AddMessage,UIErrorsFrame,'Mispost: '..hit.name..' '..hit.pct..'%',0.25,1,0.25) end
@@ -202,13 +202,9 @@ function M:SnipeHitCount()
  local n=0;for _,h in ipairs(state(self).hits) do if not h.gone then n=n+1 end end;return n
 end
 function M:ShowSnipeHits()
- if self.ShopBuyClose then self:ShopBuyClose() end
- if self.StopTermSearch then self:StopTermSearch() end
- self.snipeView=true;self.shoppingListMode=false;self.shopFilters=nil;self.shopOnlyKey=nil;self.shopOnlyTerm=nil
- self.selectedRow=nil;self.shopScroll=0;self.shopSort={field='price',dir=1}
- self.shoppingSearchStatus=self:SnipeEmptyText()
- -- The Shopping tab is the 'browse' view.
- if self.SetView and self.view~='browse' then pcall(self.SetView,self,'browse') end
+ -- 1.25.0: hits have their own Snipe screen (Market's Shopping tab is retired).
+ if self.window and self.window.Show and not self.window:IsShown() and not self.auctionDock then self.window:Show() end
+ if self.SetView and self.view~='snipe' then pcall(self.SetView,self,'snipe') end
  self:RefreshUI()
 end
 function M:SnipeEmptyText()
@@ -306,6 +302,30 @@ function M:RenderSnipeControls(s,buying)
  s.snipeMin:SetText('Min profit: '..self:Coins(self:SnipeMinGain()))
  s.snipeSound:SetText('Sound: '..(self.db.settings.snipeSound==false and 'Off' or 'On'))
  for _,b in ipairs({s.snipePct,s.snipeMin}) do
+  local cur=b.get()
+  for _,l in ipairs(b.menu.lines) do l.text:SetText((l.value==cur and '|cff40ff40> ' or '  ')..b.fmt(l.value)..(l.value==cur and '|r' or '')) end
+ end
+end
+
+-- 1.25.0: the same settings on the Snipe screen's bottom bar.
+function M:InitSnipeBar(bar)
+ bar.snipePct=self:SnipeDropdown(bar,400,0,170,'Flag at',self.SNIPE_PCT_CHOICES,
+  function(v) return v..'% of normal or less' end,
+  function() return self:SnipePercent() end,
+  function(v) self.db.settings.snipePercent=v end)
+ bar.snipeMin=self:SnipeDropdown(bar,580,0,190,'Min profit',self.SNIPE_MIN_CHOICES,
+  function(v) return self:Coins(v)..' profit or more' end,
+  function() return self:SnipeMinGain() end,
+  function(v) self.db.settings.snipeMinGain=v end)
+ bar.snipeSound=CreateFrame('Button',nil,bar,'UIPanelButtonTemplate');bar.snipeSound:SetPoint('TOPLEFT',780,0);bar.snipeSound:SetSize(130,24)
+ bar.snipeSound:SetScript('OnClick',function() self.db.settings.snipeSound=self.db.settings.snipeSound==false and true or false;self:RefreshUI() end)
+end
+function M:RenderSnipeBar(bar)
+ if not bar.snipePct then return end
+ bar.snipePct:SetText('Flag: '..self:SnipePercent()..'% or less')
+ bar.snipeMin:SetText('Min profit: '..self:Coins(self:SnipeMinGain()))
+ bar.snipeSound:SetText('Sound: '..(self.db.settings.snipeSound==false and 'Off' or 'On'))
+ for _,b in ipairs({bar.snipePct,bar.snipeMin}) do
   local cur=b.get()
   for _,l in ipairs(b.menu.lines) do l.text:SetText((l.value==cur and '|cff40ff40> ' or '  ')..b.fmt(l.value)..(l.value==cur and '|r' or '')) end
  end

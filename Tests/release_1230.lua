@@ -96,15 +96,16 @@ return function(M,check,jobs,advance,emit)
   assert(not M.snipe.on);M:SnipeTick();assert(M.snipe.round==nil)
   assert(not M:StartSnipe(),'needs the AH open')
  end)
- check('1.23.0 Snipe Hits list in Shopping opens the normal buy page and any search leaves it',function()
+ check('1.25.0 Snipe screen lists hits; clicking one opens it in Auctionator',function()
   reset();history(91001,10000);pages={{row(91001,2000)}}
   M:StartSnipe();round();M:ShowSnipeHits()
-  local rows=M:ShopVisibleRows();assert(#rows==1 and rows[1].status=='MISPOST')
-  assert(M.view=='browse');M:RenderUI();local sc=M.shopScreen
-  assert(sc.snipeButton:GetText()=='Stop Snipe' and sc.snipeHits:GetText():find('Hits %(1%)') and sc.status:GetText():find('Sniper ON'))
+  assert(M.view=='snipe');M:RenderUI()
+  assert(M.tableFrame:IsShown() and M.snipeAction:IsShown() and M.snipeToggle:GetText()=='SNIPER: ON')
+  local row=M.rows[1];assert(row.data and row.data.status=='MISPOST' and row.cols[7]:GetText()=='LIVE')
   assert(M:SnipeStatus():find('Sniper ON'))
-  M:ShopRowClicked(rows[1],'LeftButton');assert(M.shopBuy and M.shopBuy.key==rows[1].marketKey)
-  M:ShopBuyClose();M:ShopSearch('Linen');assert(not M.snipeView)
+  local searched;Auctionator={API={v1={MultiSearchExact=function(_,t) searched=t[1] end}}}
+  row.scripts.OnClick(row);assert(searched==row.data.name,'opened in Auctionator')
+  Auctionator=nil
  end)
  check('1.23.0 /vmm snipe pct and min change the thresholds',function()
   reset();history(91001,10000);pages={{row(91001,4500)}}
@@ -142,9 +143,9 @@ check('1.23.1 Falling prices are not misposts: the recent scan price caps the av
   reset();M:ShowSnipeHits();assert(M:ListSearchStatus()==nil or not tostring(M:ListSearchStatus()):find('Sniper'))
   M.snipeView=false
  end)
-check('1.23.2 Snipe settings are dropdowns on the Hits view: pick a line, the setting changes',function()
-  reset();M:SetView('browse');M:ShowSnipeHits();M:RenderUI();local sc=M.shopScreen
-  assert(sc.snipePct.shown and sc.snipeMin.shown and sc.snipeSound.shown and not sc.flipLedger.shown and not sc.exportResults.shown)
+check('1.23.2 Snipe settings are dropdowns on the Snipe screen: pick a line, the setting changes',function()
+  reset();M:ShowSnipeHits();M:RenderUI();local sc=M.snipeAction
+  assert(sc.snipePct.shown and sc.snipeMin.shown and sc.snipeSound.shown)
   assert(sc.snipePct:GetText()=='Flag: 50% or less' and sc.snipeMin:GetText():find('Min profit'))
   sc.snipePct.scripts.OnClick();assert(sc.snipePct.menu.shown)
   for _,l in ipairs(sc.snipePct.menu.lines) do if l.value==40 then l.scripts.OnClick() end end
@@ -153,7 +154,7 @@ check('1.23.2 Snipe settings are dropdowns on the Hits view: pick a line, the se
   assert(M:SnipeMinGain()==10000)
   sc.snipeSound.scripts.OnClick();M:RenderUI();assert(sc.snipeSound:GetText()=='Sound: Off')
   sc.snipeSound.scripts.OnClick();M:RenderUI();assert(sc.snipeSound:GetText()=='Sound: On')
-  M:ShopSearch('Linen');M:RenderUI();assert(not sc.snipePct.shown and sc.flipLedger.shown and sc.exportResults.shown)
+  M:SetView('market');M:RenderUI();assert(not sc:IsShown())
   reset()
  end)
 check('1.23.3 A scan time saved in the future (wrong PC clock) no longer blocks full scans',function()
@@ -161,9 +162,9 @@ check('1.23.3 A scan time saved in the future (wrong PC clock) no longer blocks 
   M.db.lastFreshScanRequestAt=time()-60;assert(M:GetSecondsUntilFreshScanAllowed()==840)
  end)
  check('1.23.3 Empty Hits view says what the sniper looks for',function()
-  reset();M:SetView('browse');M:ShowSnipeHits();M:RenderUI()
-  assert(M.shopScreen.empty:GetText():find('50%% or less') and M.shopScreen.empty:GetText():find('0 hits is normal'))
-  M.snipeView=false;reset()
+  reset();M:ShowSnipeHits();M:RenderUI()
+  assert(M.detail:GetText():find('50%% or less') and M.detail:GetText():find('0 hits is normal'),M.detail:GetText())
+  reset()
  end)
  A.IsThrottledMessageSystemReady,A.GetBrowseResults,A.HasFullBrowseResults,A.RequestMoreBrowseResults,A.SendBrowseQuery,A.GetItemKeyInfo=unpack(saved)
  M.db.dailyLows,M.db.dailyLowsBase=oldLows,oldBase

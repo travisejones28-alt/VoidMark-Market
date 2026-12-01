@@ -1,3 +1,9 @@
+## 1.25.1 - Auctionator does the buying, selling and cancelling
+- Market's **Shopping, Selling and Listings** tabs are gone from the Auction House and the /vmm window. Use Auctionator's tabs for those. Your saved Market lists, ledger and settings are kept.
+- New **Snipe** tab (AH and /vmm window): the mispost sniper's hits, its ON/OFF switch and the flag %, minimum profit and sound dropdowns. Click a hit (or OPEN IN AUCTIONATOR) to open that item in Auctionator's Shopping tab and buy it there.
+- Vendor deals, flip candidates, the purchase queue and the disenchant window's AH deals also open the clicked item in Auctionator.
+- Flip Ledger and VoidMark tabs are unchanged; buys made in Auctionator still land in the flip ledger.
+
 ## 1.25.0 - Prices come from Auctionator scans
 - Market no longer runs its own Auction House scan. When an Auctionator scan finishes (its Scan button, its autoscan, or Market's SCAN button), Market reads the same results and saves them with the time, so tooltips, price checks ("22 seen during last scan (10m ago)"), the sniper and bank sync keep working.
 - Works with both Auctionator scan types: the default summary scan (lowest price and how many are up) and its full scan (every listing; gives Market's usual-price model the most to work with).

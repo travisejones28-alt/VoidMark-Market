@@ -101,8 +101,9 @@ check('1.24.0 Disenchant window shows live hits, click opens the buy page, /vmm 
  assert(not M:DEScanRunning())
  M:RenderDisenchantWindow()
  assert(f.rows[1].buyRow and f.rows[1].buyRow.itemID==1003,'row 1 is the helm')
+ local searched;Auctionator={API={v1={MultiSearchExact=function(_,t) searched=t[1] end}}}
  f.rows[1].scripts.OnClick(f.rows[1])
- assert(opened and opened.marketKey==1003 and M.view=='browse','buy page for exact item')
+ assert(searched==f.rows[1].buyRow.name,'opened in Auctionator (1.25.0)');Auctionator=nil
  M.ShopBuyOpen,M.SetView=oldOpen,oldView
  f:Hide()
 end) end)

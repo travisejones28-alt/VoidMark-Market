@@ -278,3 +278,22 @@ function M:AuctionatorPrice(item)
  if type(getA)=='function' then okA,age=pcall(getA,'VoidMarkMarket',arg) end
  return p,(okA and tonumber(age)) or nil
 end
+
+-- Buying in Auctionator ------------------------------------------------------
+-- 1.25.0: Market's Snipe, Vendor deals, flip candidates and the disenchant scan
+-- open the item in Auctionator's Shopping tab (an exact-name search).
+function M:SearchInAuctionator(name)
+ if type(name)~='string' or name=='' then self:Print('Select an item first'); return false end
+ name=name:gsub('[";%^]','')
+ if not self.ahOpen then self:Print('Open the Auction House to buy '..name); return false end
+ local a=auctionator(); local api=a and type(a.API)=='table' and type(a.API.v1)=='table' and a.API.v1
+ local search=api and (api.MultiSearchExact or api.MultiSearch)
+ if type(search)~='function' then self:Print('Install or enable Auctionator to buy '..name); return false end
+ -- Market's AH pages sit over the AH; step aside so Auctionator's tab shows.
+ for _,t in ipairs(self.auctionTabs or {}) do if t.page and t.page.Hide then pcall(t.page.Hide,t.page) end end
+ if self.window and self.window.IsShown and self.window:IsShown() and not self.auctionDock then pcall(self.CloseMarketWindow,self) end
+ local ok,err=pcall(search,'VoidMarkMarket',{name})
+ if not ok then self:Print('Auctionator search failed: '..tostring(err)); return false end
+ self.lastUserAHAction=GetTime and GetTime() or 0
+ return true
+end

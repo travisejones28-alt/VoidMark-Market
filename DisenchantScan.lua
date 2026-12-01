@@ -147,9 +147,8 @@ function M:DEScanOpenBuy(row)
  if not row or row.marketKey==nil then return end
  if not self.ahOpen then self:Print('Open the Auction House to buy');return end
  if self.window and self.window.Show and not self.window:IsShown() then self.window:Show() end
- if self.SetView and self.view~='browse' then pcall(self.SetView,self,'browse') end
- if self.ShopBuyOpen then self:ShopBuyOpen({marketKey=row.marketKey,name=row.name}) end
- self:RefreshUI()
+ -- 1.25.0: buying happens in Auctionator.
+ self:SearchInAuctionator(row.name)
 end
 
 function M:DEScanCommand(arg)

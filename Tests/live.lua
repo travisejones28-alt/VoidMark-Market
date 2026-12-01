@@ -287,10 +287,10 @@ check('Auction House tabs work with Auctionator disabled and restore the standal
  emit('AUCTION_HOUSE_SHOW')
  native.IsShown=function()return true end
  native.GetPoint=function()return 'TOPLEFT',UIParent,'TOPLEFT',120,-80 end
- local tabs=M.auctionTabs;assert(#tabs==5 and #native.Tabs==3)
+ local tabs=M.auctionTabs;assert(#tabs==3 and #native.Tabs==3)
  M:InstallAuctionTabs();assert(M.auctionTabs==tabs)
- local labels={'Shopping','Selling','Listings','Flip Ledger','VoidMark'}
- local views={'browse','selling','my auctions','flip ledger','market'}
+ local labels={'Snipe','Flip Ledger','VoidMark'}
+ local views={'snipe','flip ledger','market'}
  M.db.settings.lastAuctionView=nil
  for i,tab in ipairs(tabs) do
   assert(tab.button.text==labels[i])
@@ -299,22 +299,20 @@ check('Auction House tabs work with Auctionator disabled and restore the standal
   assert(M.window:IsShown() and M.window:GetScale()>0 and M.window.testLevel>native:GetFrameLevel())
   assert(tab.page:GetFrameLevel()>=8000 and M.window.testLevel>8000,'page near the top of the AH strata, above the native Sell view and Auctions/Bids tabs')
   for j,other in ipairs(tabs) do assert(other.page:IsShown()==(j==i)) end
-  if i<=4 then
+  if i<=2 then
    -- A trading tab stands alone: no section buttons, BACK only on sub-screens.
    for _,b in pairs(M.navigation) do assert(not b:IsShown()) end
    assert(not M.dockBack:IsShown())
   else
-   assert(M.navigation.market:IsShown() and M.navigation.settings:IsShown() and not M.navigation.browse:IsShown())
+   assert(M.navigation.market:IsShown() and M.navigation.settings:IsShown() and not M.navigation.snipe:IsShown())
   end
   if i==1 then
    M.window.scripts.OnDragStart(M.window);M.window.scripts.OnDragStop(M.window)
    assert(starts==1 and stops==1 and not movable and M.window:IsShown() and parentFrame==tab.page)
    M:SetView('execution');M:RenderUI();assert(M.dockBack:IsShown())
-   M.dockBack.scripts.OnClick();M:RenderUI();assert(M.view=='browse' and not M.dockBack:IsShown())
+   M.dockBack.scripts.OnClick();M:RenderUI();assert(M.view=='snipe' and not M.dockBack:IsShown())
   end
-  if views[i]=='selling' then assert(M.sellScreen:IsShown() and not M.tableFrame:IsShown() and not M.shopScreen:IsShown()) end
-  if views[i]=='browse' then assert(M.shopScreen:IsShown() and not M.tableFrame:IsShown() and not M.sellScreen:IsShown()) end
-  if views[i]=='my auctions' then assert(M.cancelScreen:IsShown() and not M.ownedRefresh:IsShown() and not M.tableFrame:IsShown()) end
+  if views[i]=='snipe' then assert(M.tableFrame:IsShown() and M.snipeAction:IsShown() and not M.shopScreen:IsShown() and not M.sellScreen:IsShown()) end
  end
  local tab=tabs[#tabs] -- the VoidMark tab
  M.navigation.settings.scripts.OnClick();M:RenderUI();assert(M.settingsFrame:IsShown() and M.db.settings.lastAuctionView=='settings')
@@ -329,7 +327,7 @@ check('Auction House tabs work with Auctionator disabled and restore the standal
  local placed;native.SetPoint=function(_,...)placed={...} end
  M:RestoreAuctionPosition();assert(placed[1]=='TOPLEFT' and placed[2]==UIParent and placed[4]==120 and placed[5]==-80)
  tab.button.scripts.OnClick();assert(M.view=='settings' and M.auctionDock.page==tab.page)
- tabs[1].button.scripts.OnClick();assert(M.view=='browse' and M.db.settings.lastAuctionView=='settings')
+ tabs[1].button.scripts.OnClick();assert(M.view=='snipe' and M.db.settings.lastAuctionView=='settings')
  native.selectedTab=1
  PanelTemplates_GetSelectedTab=function(f)return f.selectedTab end
  M:CloseMarketWindow()
@@ -365,15 +363,15 @@ check('Auction House tabs work with Auctionator disabled and restore the standal
   CreateTab=function(_,id,page,label)registered[id]={page=page,label=label,button=oldCreate('Button')} end,
   GetButton=function(_,id)return registered[id].button end}
  LibStub=function()return lib end;M.auctionTabs=nil;M:InstallAuctionTabs()
- local n=0;for _ in pairs(registered) do n=n+1 end;assert(n==5 and not registered.VoidMarkMarketFlips and registered.VoidMarkMarketFlipLedger.label=='Flip Ledger')
- assert(registered.VoidMarkMarketShopping.label=='Shopping' and registered.VoidMarkMarketVoidMark.label=='VoidMark')
- registered.VoidMarkMarketSelling.page:Show()
- assert(M.view=='selling' and M.auctionDock)
- registered.VoidMarkMarketSelling.page:Hide();assert(not M.auctionDock)
+ local n=0;for _ in pairs(registered) do n=n+1 end;assert(n==3 and not registered.VoidMarkMarketFlips and not registered.VoidMarkMarketShopping and registered.VoidMarkMarketFlipLedger.label=='Flip Ledger')
+ assert(registered.VoidMarkMarketSnipe.label=='Snipe' and registered.VoidMarkMarketVoidMark.label=='VoidMark')
+ registered.VoidMarkMarketSnipe.page:Show()
+ assert(M.view=='snipe' and M.auctionDock)
+ registered.VoidMarkMarketSnipe.page:Hide();assert(not M.auctionDock)
  -- With Auctionator loaded, trading tabs are prefixed so the two sets differ.
  local oldAddOns=C_AddOns;C_AddOns={IsAddOnLoaded=function(name)return name=='Auctionator' end}
  registered={};M.auctionTabs=nil;M:InstallAuctionTabs()
- assert(registered.VoidMarkMarketShopping.label=='VM Shopping' and registered.VoidMarkMarketVoidMark.label=='VoidMark')
+ assert(registered.VoidMarkMarketSnipe.label=='VM Snipe' and registered.VoidMarkMarketVoidMark.label=='VoidMark')
  C_AddOns=oldAddOns
  LibStub=nil;CreateFrame=oldCreate;AuctionHouseFrame=nil;M.auctionTabs=nil;PanelTemplates_GetSelectedTab=nil
 end)
