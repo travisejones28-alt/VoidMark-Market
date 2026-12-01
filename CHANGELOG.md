@@ -1,3 +1,6 @@
+## 1.26.10 - Price checks of recipes linked from a profession window
+- Fix: "pricecheck [Blacksmithing: Steel Weapon Chain]" (a recipe linked from the profession window) got no answer: that link is a recipe, not an item. Market now prices the item it makes (Steel Weapon Chain). Items whose names have a colon (Pattern:, Plans:, Recipe:) are unchanged.
+
 ## 1.26.9 - Live searches beat old per-name prices
 - Fix: a newer price from a live search (or the synced partner) didn't beat an item's older per-name price, so Iron Bar still answered with the 3h-old price after you searched it. The newest price from anywhere now wins for single-name items.
 - Searches the Buy tab treats as item searches (not just stackable commodities) are recorded too.

@@ -18,6 +18,8 @@ local _,M=...
 -- versions without claims: stay quiet if someone already answered that item.
 -- A client with no price stays quiet in guild/party (1.24.2); whispers still hear it.
 local PREFIX='VoidMark price:'
+local PROFESSIONS={blacksmithing=true,leatherworking=true,tailoring=true,alchemy=true,engineering=true,enchanting=true,
+ cooking=true,['first aid']=true,mining=true,smelting=true,jewelcrafting=true,inscription=true,fishing=true}
 local CHANNELS={
  CHAT_MSG_PARTY={'PARTY','priceCheckParty'},CHAT_MSG_PARTY_LEADER={'PARTY','priceCheckParty'},
  CHAT_MSG_RAID={'RAID','priceCheckParty'},CHAT_MSG_RAID_LEADER={'RAID','priceCheckParty'},
@@ -115,6 +117,11 @@ function M:ParsePriceCheck(msg)
   part=part:gsub('^%s+',''):gsub('%s+$',''):gsub('^and%s+',''):gsub('^%[(.-)%]$','%1')
   local n,name=splitCount(part)
   name=name:gsub('^%[(.-)%]$','%1')
+  -- 1.26.10: a linked recipe from a profession window ("[Blacksmithing: Steel
+  -- Weapon Chain]") is a recipe link, not an item: price what it makes.
+  -- Only profession names: "Pattern: ...", "Plans: ..." are real items.
+  do local prof,rest=name:match('^(%a[%a ]-):%s+(.+)$')
+   if prof and PROFESSIONS[prof:lower()] then name=rest end end
   if #name>=3 and #items<MAX_ITEMS then items[#items+1]={text=name,count=n} end
  end
  if #items==0 then return {help=true} end

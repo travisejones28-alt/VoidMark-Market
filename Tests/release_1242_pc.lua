@@ -18,6 +18,11 @@ check('1.24.2 Price check: no-data clients stay quiet in guild; a linked item fi
  M.db.latestScan={completedAt=time()-600}
  emit('CHAT_MSG_GUILD','pc '..link,'Pasadena Yuhng');advance(5);M:PriceCheckFlush()
  assert(#sent==2 and sent[2][2]=='GUILD' and sent[2][1]:find('48s 99c',1,true) and sent[2][1]:find('22 seen',1,true),tostring(sent[2] and sent[2][1]))
+ -- A recipe linked from a profession window prices the item it makes (1.26.10).
+ local ask=M:ParsePriceCheck('pricecheck |cffffd000|Henchant:9937|h[Blacksmithing: Steel Weapon Chain]|h|r')
+ assert(ask and ask.items and ask.items[1].text=='steel weapon chain',tostring(ask and ask.items and ask.items[1].text))
+ ask=M:ParsePriceCheck('pc Raw Redgill');assert(ask.items[1].text=='raw redgill','plain names unchanged')
+ ask=M:ParsePriceCheck('pc pattern: mooncloth bag');assert(ask.items[1].text=='pattern: mooncloth bag','recipe items keep their name')
  SendChatMessage=nil;C_Timer=oldTimer
 end)
 end
