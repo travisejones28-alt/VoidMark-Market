@@ -1,3 +1,6 @@
+## 1.26.2 - Vendor tab removed
+- The Vendor tab (AH listings below vendor sell price) is gone from the VoidMark tab and the /vmm window. Deals like that were rare and the sniper covers underpriced listings.
+
 ## 1.26.1 - One VoidMark tab on the Auction House
 - Market's AH tabs are now a single **VoidMark** tab. **Snipe** and **Flip Ledger** are buttons along its top, next to Scanning, History, Vendor, Crafting, Settings and Tools (same in the /vmm window). It opens on the section you used last (Snipe the first time).
 - The other AH tabs are Blizzard's (Buy, Sell, Auctions) and Auctionator's (Shopping, Selling, Cancelling, Auctionator); Market can't remove those.

@@ -12,7 +12,7 @@ local sections = {
   -- 1.26.1: one VoidMark tab; Snipe and Flip Ledger are sections inside it.
   {key='voidmark', label='VoidMark'},
 }
-local toolViews = {snipe=true, ['flip ledger']=true, market=true, banker=true, vendor=true, crafting=true, settings=true, tools=true, sync=true}
+local toolViews = {snipe=true, ['flip ledger']=true, market=true, banker=true, crafting=true, settings=true, tools=true, sync=true}
 M.auctionSections = sections
 
 function M:AuctionStartView(section)
