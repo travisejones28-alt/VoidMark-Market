@@ -3,8 +3,9 @@
 ## Notes: Forever market intelligence, live-validated trading and local ledger. Click to trade.
 ## Author: Taliaa / OpenAI
 ## X-License: All Rights Reserved (c) 2026 Travis Jones
-## Version: 1.24.2
+## Version: 1.25.0
 ## SavedVariables: VoidMarkMarketDB, TaliaaTradeBetaDB
+## OptionalDeps: Auctionator
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 
 Help.lua
@@ -51,3 +52,4 @@ DisenchantScan.lua
 AutoInvite.lua
 PriceCheck.lua
 MailSubject.lua
+AuctionatorFeed.lua

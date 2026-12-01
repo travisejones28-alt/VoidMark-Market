@@ -343,7 +343,7 @@ check('Winning bid is used instead of advertised buyout; payout checked',functio
 end)
 local function freshScan(rows)
  resetQueue();M.scanState.running=false;M.scanState.phase='idle';replicateRows=rows or 0
- M.db.lastFreshScanRequestAt=0;M:RequestFreshScan();M:PumpQueue()
+ M.db.lastFreshScanRequestAt=0;M:RequestMarketReplicateScan();M:PumpQueue()
  assert(M.queue.active and M.queue.active.kind=='replicate');return M.db.fullScanDiagnostic
 end
 check('Full scan survives old 25s limit and completes from replicate event',function()
@@ -424,7 +424,7 @@ end)
 check('Full-scan send failure is visible without retry',function()
  resetQueue();M.scanState.running=false;M.db.lastFreshScanRequestAt=0
  local saved=C_AuctionHouse.ReplicateItems;C_AuctionHouse.ReplicateItems=function() error('server unavailable') end
- M:RequestFreshScan();M:PumpQueue();local d=M.db.fullScanDiagnostic
+ M:RequestMarketReplicateScan();M:PumpQueue();local d=M.db.fullScanDiagnostic
  assert(not M.queue.active and not M.scanState.running and d.phase=='error' and d.error:find('server unavailable',1,true))
  C_AuctionHouse.ReplicateItems=saved
 end)
@@ -439,13 +439,13 @@ check('Full-scan event history is bounded, reports are persisted, unsolicited ca
 end)
 check('Full scan response deadline starts at send, not queue entry',function()
  resetQueue();M.scanState.running=false;M.db.lastFreshScanRequestAt=0;ready=false;replicateRows=100
- M:RequestFreshScan();advance(100);M:PumpQueue();assert(not M.queue.active and #calls==0)
+ M:RequestMarketReplicateScan();advance(100);M:PumpQueue();assert(not M.queue.active and #calls==0)
  ready=true;M:PumpQueue();advance(42);M:PumpQueue();assert(M.queue.active and #calls==1)
  emit('REPLICATE_ITEM_LIST_UPDATE');jobs();assert(M.db.fullScanDiagnostic.responseSeconds==42)
 end)
 check('New queued full scan invalidates earlier late-response correlation',function()
  local d=freshScan(100);advance(901);M:PumpQueue();assert(M.queue.lateReplicate)
- ready=false;M:RequestFreshScan();local new=M.db.fullScanDiagnostic
+ ready=false;M:RequestMarketReplicateScan();local new=M.db.fullScanDiagnostic
  assert(not M.queue.lateReplicate and new~=d);emit('REPLICATE_ITEM_LIST_UPDATE');assert(not M.jobs.scan and new.eventCount==0)
  ready=true;advance(0.4);M:PumpQueue();emit('REPLICATE_ITEM_LIST_UPDATE');jobs();assert(new.phase=='done' and not d.recoveredLate)
 end)
@@ -868,6 +868,7 @@ assert(loadfile(addon..'Tests/release_1253.lua'))()(M,check,jobs,advance,emit)
 assert(loadfile(addon..'Tests/release_1240_descan.lua'))()(M,check,jobs,advance,emit)
 assert(loadfile(addon..'Tests/release_1241_inbound.lua'))()(M,check,jobs,advance,emit)
 assert(loadfile(addon..'Tests/release_1242_pc.lua'))()(M,check,jobs,advance,emit)
+assert(loadfile(addon..'Tests/release_1250_auctionator.lua'))()(M,check,jobs,advance,emit)
 assert(loadfile(addon..'Tests/mail_subject.lua'))()(M,check)
 assert(loadfile(addon..'Tests/help.lua'))()(M,check,addon)
 print('ALL '..total..' TESTS PASSED')

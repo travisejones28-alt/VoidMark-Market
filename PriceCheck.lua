@@ -293,6 +293,13 @@ function M:PriceCheckReply(display,key,name,id,count,lookup)
    end
   end
   if tp then return cap(head..price(tp)..(count>1 and ', ' or '')..'TSM)'),true,0 end
+  -- 1.25.0: Auctionator's own saved price (e.g. from a Shopping search).
+  local ap,age
+  if self.AuctionatorPrice then ap,age=self:AuctionatorPrice((type(display)=='string' and display:find('item:',1,true)) and display or id) end
+  if ap and (key==nil or self:VariantPrice(key,name,name)~='none') then
+   local when=age==nil and 'Auctionator' or (age==0 and 'Auctionator, seen today' or ('Auctionator, seen '..age..' day'..(age==1 and '' or 's')..' ago'))
+   return cap(head..price(ap)..(count>1 and ', ' or '')..when..')'),true,0
+  end
   return cap(PREFIX..' '..display..' no scan data'),false
  end
  -- Ours is from an earlier day and TSM has one: TSM's is fresher.

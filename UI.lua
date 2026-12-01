@@ -54,14 +54,15 @@ function M:InitializeUI()
   button(self.syncFrame,'FORCE SYNC',140,0,130,function() self:ReconnectSharing(true) end)
   self.autoScanButton=button(self.syncFrame,'',280,0,220,function()
    if self.persistenceBlocked then return end
-   self.db.settings.autoBankScan=self.db.settings.autoBankScan==false;self:RefreshUI()
+   self:SetAutoScanCharacter(not self:IsAutoScanCharacter());self:RefreshUI()
   end)
   self:InitializeSimpleTradingUI(f,button,label)
   self.status=label(f,'',18,-84,700)
   self.connectionLabel=label(f,'',724,-84,290)
   self.toolbar=CreateFrame('Frame',nil,f); self.toolbar:SetPoint('TOPLEFT',18,-109); self.toolbar:SetSize(1000,34)
-  self.scanButton=button(self.toolbar,'FULL SCAN',0,0,110,function() self:RequestFreshScan() end)
-  self.cachedButton=button(self.toolbar,'CACHED',116,0,88,function() self:AnalyzeCachedSnapshot() end)
+  self.scanButton=button(self.toolbar,'SCAN',0,0,110,function() self:RequestFreshScan() end)
+  -- 1.25.0: scans come from Auctionator; Market no longer reads the AH cache itself.
+  self.cachedButton=button(self.toolbar,'CACHED',116,0,88,function() end); self.cachedButton:Hide()
   self.filter=edit(self.toolbar,52,-1,252,self.db.settings.filter); self.filterLabel=label(self.toolbar,'Search:',0,-7,50)
   self.filter:SetScript('OnEnterPressed',function(e) e:ClearFocus();if self.view=='browse' then self:LiveNameSearch(e:GetText()) end end)
   self.searchButton=button(self.toolbar,'SEARCH',312,0,95,function() self:LiveNameSearch(self.filter:GetText()) end)
@@ -372,7 +373,7 @@ function M:RenderUI()
   if view=='crafting' or view=='materials' or view=='goldmaking' then return self:RenderCraftingUI(view) end
   if view=='sync' then
    self.toolbar:Hide();self.syncFrame:Show();self.syncReport:SetText(self:SyncReport())
-   self.autoScanButton:SetText('AUTO BANK SCAN: '..(s.autoBankScan==false and 'OFF' or 'ON'));return
+   self.autoScanButton:SetText('AUTO SCAN THIS CHARACTER: '..(self:IsAutoScanCharacter() and 'ON' or 'OFF'));return
   end
   if view=='tools' then return end
   if view=='settings' then

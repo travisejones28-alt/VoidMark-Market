@@ -776,20 +776,7 @@ function M:PartnerOnline()
  local r=self.shareRun
  return self.db and self.db.syncPeer~=nil and r~=nil and r.lastContact~=nil and GetTime()-r.lastContact<65
 end
-function M:AutomaticBankScan(now)
- if now<(self.autoScanCheck or 0) then return end
- self.autoScanCheck=now+5
- if self.persistenceBlocked or self.db.settings.autoBankScan==false or
-  (unitCharacter('player') or ''):lower()~='voidmark bank' or not self:CanUseAuctionHouse() or
-  self.scanState.running or self:GetSecondsUntilFreshScanAllowed()>0 or
-  (InCombatLockdown and InCombatLockdown()) or now<(self.autoScanNext or 0) then return end
- -- A full scan holds the AH until the server answers; never start one while
- -- you're shopping, selling or checking listings (wait 2 minutes after).
- if self.shopBuy or now-(self.lastUserAHAction or -1e9)<120 then return end
- if not C_AuctionHouse or type(C_AuctionHouse.ReplicateItems)~='function' then return end
- self.autoScanNext=now+300
- self:RequestFreshScan()
-end
+-- AutomaticBankScan: see AuctionatorFeed.lua (1.25.0, scans come from Auctionator).
 function M:ReconnectSharing(force)
  if self.persistenceBlocked then return self:Print('Bank sync: saved data is read-only this session.') end
  -- 1.23.47: Reconnect did nothing when the data was opened before the realm

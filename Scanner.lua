@@ -35,7 +35,9 @@ function M:FullScanTimeoutReason(r)
   end
   return 'Full scan: no replicate response after 180s; listening for late response'
 end
-function M:RequestFreshScan()
+-- 1.25.0: no longer used by the addon (prices come from Auctionator scans);
+-- kept for diagnostics and tests.
+function M:RequestMarketReplicateScan()
   if self.scanState.running then self:Print('Scan already running'); return end
   if not self:CanUseAuctionHouse() then self:Print('Open the Auction House first'); return end
   if self:GetSecondsUntilFreshScanAllowed()>0 then self:Print('Full scan cooldown: '..self:FormatDuration(self:GetSecondsUntilFreshScanAllowed())); return end

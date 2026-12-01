@@ -1,3 +1,11 @@
+## 1.25.0 - Prices come from Auctionator scans
+- Market no longer runs its own Auction House scan. When an Auctionator scan finishes (its Scan button, its autoscan, or Market's SCAN button), Market reads the same results and saves them with the time, so tooltips, price checks ("22 seen during last scan (10m ago)"), the sniper and bank sync keep working.
+- Works with both Auctionator scan types: the default summary scan (lowest price and how many are up) and its full scan (every listing; gives Market's usual-price model the most to work with).
+- **AUTO SCAN THIS CHARACTER** (Sync screen) replaces AUTO BANK SCAN and is per character, so any character on any account can be the scanner. Still on by default for Voidmark Bank. It starts Auctionator's scan every 15 minutes while you stand at the AH.
+- Price checks: when Market has nothing on an item, Auctionator's own saved price answers ("Auctionator, seen today").
+- The sniper waits while Auctionator scans (both read the same AH list).
+- Needs Auctionator installed for new prices. Without it Market keeps its saved prices but cannot scan.
+
 ## 1.24.2 - Guild price checks: no more "no scan data" pile-ons
 - In guild/party, a character with no price for the item now stays quiet instead of saying "no scan data" (it read as "none on the AH", and every character without data said it, so two answered). Whispers still say it.
 - A linked item whose link differs slightly from the scanned copy (level/suffix fields) is now found by its name before giving up.

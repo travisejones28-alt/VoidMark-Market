@@ -85,7 +85,9 @@ function M:SnipeAlert(hit)
 end
 
 function M:SnipeCanRun()
+ -- 1.25.0: wait while Auctionator scans (both read the same AH browse list).
  return self.ahOpen and self:CanUseAuctionHouse() and C_AuctionHouse.SendBrowseQuery~=nil and C_AuctionHouse.GetBrowseResults~=nil
+  and not (self.AuctionatorBusy and self:AuctionatorBusy())
 end
 function M:StartSnipe()
  local s=state(self)

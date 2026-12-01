@@ -28,9 +28,9 @@ check('Automatic named pairing preserves explicit peer and off across reload',fu
  M:PairPeer('off')
 end)
 check('Automatic bank scan requires AH and cooldown and bounds failed retries',function()
- local old,nu,un,request,combat=UnitName,NameUtil,UnitNameUnmodified,M.RequestFreshScan,InCombatLockdown
+ local old,nu,un,request,combat=UnitName,NameUtil,UnitNameUnmodified,M.StartAuctionatorScan,InCombatLockdown
  NameUtil=nil;UnitNameUnmodified=nil;UnitName=function()return 'Voidmark Bank' end
- reset();local n=0;M.RequestFreshScan=function()n=n+1 end
+ reset();local n=0;M.StartAuctionatorScan=function()n=n+1 end
  M.autoScanNext=nil;M.autoScanCheck=nil;M.ahOpen=false
  M:AutomaticBankScan(GetTime());assert(n==0)
  advance(6);M.ahOpen=true;InCombatLockdown=function()return true end
@@ -46,7 +46,7 @@ check('Automatic bank scan requires AH and cooldown and bounds failed retries',f
  M.shopBuy=nil;M.lastUserAHAction=GetTime();advance(6);M:AutomaticBankScan(GetTime());assert(n==2,'not right after shopping')
  advance(120);M:AutomaticBankScan(GetTime());assert(n==3,'resumes after 2 minutes')
  M.lastUserAHAction=nil
- UnitName,NameUtil,UnitNameUnmodified,M.RequestFreshScan,InCombatLockdown=old,nu,un,request,combat
+ UnitName,NameUtil,UnitNameUnmodified,M.StartAuctionatorScan,InCombatLockdown=old,nu,un,request,combat
  reset()
 end)
 check('Sync diagnostics distinguish received pages and complete transfers; force preserves financial data',function()
