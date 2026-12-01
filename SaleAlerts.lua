@@ -369,3 +369,45 @@ function M:FlipPercentText(profit,paid)
  local x=profit*100/paid;local p=x>=0 and math.floor(x+0.5) or -math.floor(-x+0.5)
  return (p>=0 and '+' or '')..p..'%'
 end
+
+-- 1.26.3: remember the price of every auction you post, from any addon -----
+-- Selling moved to Auctionator, so Market no longer sees the price you post at.
+-- Watch the game's own post calls instead (read only: a hook after the call
+-- never changes or blocks the post) and save it the same way Market's old Sell
+-- tab did, so sale alerts show your real price, not "about X (market price)".
+-- Both Auctionator and Blizzard pass the price per item as the buyout.
+function M:NotePostedAuction(location,duration,quantity,unit)
+ if self.persistenceBlocked or not self.db or self.postingRow then return end -- Market's own post records itself
+ unit=tonumber(unit);quantity=tonumber(quantity) or 1
+ if not self:Finite(unit,1,1e12) or not self:Finite(quantity,1,1e6) then return end
+ local link
+ if C_Item and C_Item.GetItemLink then local ok,v=pcall(C_Item.GetItemLink,location);if ok and type(v)=='string' then link=v end end
+ if not link then return end
+ local key=self:LinkIdentity(link);local name=self:LinkName(link)
+ if key==nil or not name then return end
+ local posted={marketKey=key,postKey=key,name=name,link=link,postedUnit=math.floor(unit+0.5),postedQuantity=quantity,postedDuration=duration}
+ if self.RecordPostHistory then self:RecordPostHistory(posted) end
+ if self.RememberPostedAuction then self:RememberPostedAuction(posted,nil) end
+end
+function M:HookOutsidePosts()
+ if self.outsidePostHooked or not hooksecurefunc or type(C_AuctionHouse)~='table' then return end
+ self.outsidePostHooked=true
+ if type(C_AuctionHouse.PostItem)=='function' then
+  hooksecurefunc(C_AuctionHouse,'PostItem',function(loc,duration,quantity,bid,buyout) pcall(M.NotePostedAuction,M,loc,duration,quantity,buyout or bid) end)
+ end
+ if type(C_AuctionHouse.PostCommodity)=='function' then
+  hooksecurefunc(C_AuctionHouse,'PostCommodity',function(loc,duration,quantity,unit) pcall(M.NotePostedAuction,M,loc,duration,quantity,unit) end)
+ end
+end
+M:RegisterHandler('PLAYER_LOGIN',function(self) self:HookOutsidePosts() end)
+-- Your listings, whenever anything loads them (Auctionator's Cancelling tab,
+-- Blizzard's Auctions tab): kept for sale alerts. Market's own requests already
+-- do this when they finish.
+M:RegisterHandler('OWNED_AUCTIONS_UPDATED',function(self)
+ local r=self.queue and self.queue.active
+ if (r and r.kind=='owned') or (self.jobs and self.jobs.owned) or self.persistenceBlocked then return end
+ local now=GetTime and GetTime() or 0
+ if now<(self.ownedCaptureAt or 0) then return end
+ self.ownedCaptureAt=now+2
+ if self.CaptureOwnedAuctions then self:CaptureOwnedAuctions() end
+end)

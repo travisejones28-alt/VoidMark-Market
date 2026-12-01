@@ -1,3 +1,8 @@
+## 1.26.3 - Sale alerts know prices you post in Auctionator
+- Market now remembers the price of every auction you post, whether you post with Auctionator or Blizzard's Sell tab, so the sale sound/banner shows your real price instead of "about X (market price)".
+- Opening Auctionator's Cancelling tab or Blizzard's Auctions tab also refreshes Market's copy of your listings for sale alerts.
+- Read only: Market only watches the post after it happens; it never changes or blocks a post.
+
 ## 1.26.2 - Vendor tab removed
 - The Vendor tab (AH listings below vendor sell price) is gone from the VoidMark tab and the /vmm window. Deals like that were rare and the sniper covers underpriced listings.
 

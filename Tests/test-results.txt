@@ -178,7 +178,7 @@ PASS 1.9.6 Bank sync header updates on every view without a full redraw
 PASS 1.9.6 Unanswered probes retry within a minute and an offline notice waits only 1m
 PASS 1.9.12 scans get a larger frame budget only while scanning at the AH, out of combat
 PASS 1.9.12 player identity is read once per scan, missing items are requested, timing is reported
-BENCH scan: 71 frames (1.2s at 60fps, 2.4s at 30fps), worst frame 12.1ms, cpu 0.69s | after:share-scan=15 done=1 model=44 processing=11
+BENCH scan: 68 frames (1.1s at 60fps, 2.3s at 30fps), worst frame 12.3ms, cpu 0.64s | after:share-scan=15 done=1 model=40 processing=12
 PASS BENCH full scan frames (25k auctions, 5k items, 8k stored)
 PASS 1.9.13 history stores only the fields it needs; latest keeps the full snapshot
 PASS 1.9.13 history saved by older versions is shrunk once at login without losing prices
@@ -354,6 +354,7 @@ PASS 1.24.1 Inbound: a sold stack with no known price is divided by the stack
 PASS 1.24.2 Price check: no-data clients stay quiet in guild; a linked item finds its scan by name
 PASS 1.25.0 Prices come from Auctionator scans: full and summary scans feed Market, price checks, auto scan per character
 PASS 1.26.0 Warpath feed: export own prices at logout, import only newer prices from other accounts, never touch the sync
+PASS 1.26.3 Posts made in Auctionator are remembered for sale alerts; any listings load refreshes them
 PASS 1.23.39 mail subject fills from attachments, never overwrites typed text
 PASS Help lists every /vmm command and opens from /vmm help and Settings
-ALL 355 TESTS PASSED
+ALL 356 TESTS PASSED
