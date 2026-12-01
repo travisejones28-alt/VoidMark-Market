@@ -332,7 +332,10 @@ function M:VariantPrice(key,fullName,base)
   -- 1.26.6: a newer scan of this same item (one name only, e.g. an Auctionator
   -- summary scan that had no name loaded) wins over its older per-name price.
   -- Iron Bar kept answering with the per-name price from 3 hours before.
-  if not m.mixedVariants and (tonumber(sf.at) or 0)<(tonumber(m.lastSeen) or 0)
+  -- 1.26.9: newer from anywhere: own scan, a live search or the synced partner.
+  local newest=tonumber(m.lastSeen) or 0
+  if self.PriceObservation then local p=self:PriceObservation(key);if p and tonumber(p.at) and p.at>newest then newest=p.at end end
+  if not m.mixedVariants and (tonumber(sf.at) or 0)<newest
    and type(m.name)=='string' and m.name:lower()==fullName:lower() then return 'key' end
   return 'suffix',sf
  end

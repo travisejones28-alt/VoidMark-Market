@@ -411,6 +411,26 @@ function M:NoteOutsideCommoditySearch(itemID)
  if type(A.GetCommoditySearchResultsQuantity)=='function' then local okq,q=pcall(A.GetCommoditySearchResultsQuantity,itemID);if okq then qty=tonumber(q) end end
  self:RecordLiveFloor(self:Key(itemID),info.unitPrice,qty)
 end
+function M:NoteOutsideItemSearch(itemKey)
+ local A=C_AuctionHouse
+ if type(itemKey)~='table' or self.persistenceBlocked or not self.db or type(A)~='table' then return end
+ if ownRequest(self,{search=true}) then return end
+ if type(A.GetNumItemSearchResults)~='function' or type(A.GetItemSearchResultInfo)~='function' then return end
+ local ok,n=pcall(A.GetNumItemSearchResults,itemKey);n=ok and tonumber(n) or 0
+ local low,qty=nil,0
+ for i=1,math.min(n,300) do
+  local good,info=pcall(A.GetItemSearchResultInfo,itemKey,i)
+  if good and type(info)=='table' and not info.isOwnerItem and not info.containsOwnerItem then
+   local q=self.RegularQuantity and self:RegularQuantity(info,itemKey.itemID) or tonumber(info.quantity) or 1
+   local total=tonumber(info.buyoutAmount)
+   if total and total>0 and q and q>0 then
+    local unit=total/q;qty=qty+q
+    if not low or unit<low then low=unit end
+   end
+  end
+ end
+ if low then self:RecordLiveFloor(self:BrowseKey(itemKey),low,qty) end
+end
 function M:NoteOutsideBrowse()
  local A=C_AuctionHouse
  if self.persistenceBlocked or not self.db or type(A)~='table' or type(A.GetBrowseResults)~='function' then return end
@@ -430,4 +450,5 @@ local function first(event,fn)
  local list=M.eventHandlers[event];table.remove(list);table.insert(list,1,fn)
 end
 first('COMMODITY_SEARCH_RESULTS_UPDATED',function(self,_,itemID) pcall(self.NoteOutsideCommoditySearch,self,itemID) end)
+first('ITEM_SEARCH_RESULTS_UPDATED',function(self,_,itemKey) pcall(self.NoteOutsideItemSearch,self,itemKey) end)
 first('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED',function(self) if not self:AuctionatorBusy() then pcall(self.NoteOutsideBrowse,self) end end)

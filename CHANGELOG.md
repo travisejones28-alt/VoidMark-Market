@@ -1,3 +1,7 @@
+## 1.26.9 - Live searches beat old per-name prices
+- Fix: a newer price from a live search (or the synced partner) didn't beat an item's older per-name price, so Iron Bar still answered with the 3h-old price after you searched it. The newest price from anywhere now wins for single-name items.
+- Searches the Buy tab treats as item searches (not just stackable commodities) are recorded too.
+
 ## 1.26.8 - Searching an item updates its price
 - Searching an item in Blizzard's Buy tab or Auctionator's Shopping tab now saves the live lowest price and how many are up, so a price check right after a search is current ("10,406 seen ... just now"). Market's own searches already did this.
 

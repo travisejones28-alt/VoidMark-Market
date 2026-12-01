@@ -2,7 +2,7 @@ return function(M,check,jobs,advance,emit)
 check('1.26.5 Non-gear items use their plain key from summary scans; split keys from before are folded back',function()
  VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()
  local oldItem=C_Item
- C_Item={GetItemInfoInstant=function(id) if id==3575 then return id,'Trade Goods','Metal','' end return id,'Armor','Mail','INVTYPE_CHEST' end}
+ C_Item={GetItemMaxStackSizeByID=function() return 20 end,GetItemInfoInstant=function(id) if id==3575 then return id,'Trade Goods','Metal','' end return id,'Armor','Mail','INVTYPE_CHEST' end}
  assert(M:BrowseKey({itemID=3575,itemLevel=30,itemSuffix=0,battlePetSpeciesID=0})==3575,'bar -> plain key')
  assert(M:BrowseKey({itemID=9999,itemLevel=30,itemSuffix=0,battlePetSpeciesID=0})=='9999:s0:l30:p0','gear keeps its level')
  -- An old Iron Bar price under the plain key; a summary scan must update that one.
@@ -34,6 +34,14 @@ check('1.26.5 Non-gear items use their plain key from summary scans; split keys 
  A.GetCommoditySearchResultsQuantity=function() return 10406 end
  M.queue.active=nil;advance(5);emit('COMMODITY_SEARCH_RESULTS_UPDATED',3575)
  text=M:PriceCheckReply('|cffffffff|Hitem:3575::::::::60:::::::|h[Iron Bar]|h|r');assert(text:find('3s 35c',1,true) and text:find('10,406',1,true),text)
+ -- The same when the Buy tab treats it as an item search, and even with an older per-name price saved.
+ M.db.liveSeen={};m.suffixFloors={['Iron Bar']={floor=320,quantity=3373,at=time()-3*3600}};m.lastSeen=time()-3*3600
+ local on,oi2=A.GetNumItemSearchResults,A.GetItemSearchResultInfo
+ A.GetNumItemSearchResults=function() return 2 end
+ A.GetItemSearchResultInfo=function(_,i) return ({{buyoutAmount=340,quantity=1},{buyoutAmount=3350*1,quantity=10}})[i] end
+ advance(5);emit('ITEM_SEARCH_RESULTS_UPDATED',{itemID=3575,itemLevel=30,itemSuffix=0,battlePetSpeciesID=0})
+ text=M:PriceCheckReply('[Iron Bar]',3575,'Iron Bar',3575);assert(text:find('3s 35c',1,true) and not text:find('3h',1,true),text)
+ A.GetNumItemSearchResults,A.GetItemSearchResultInfo=on,oi2
  A.GetCommoditySearchResultInfo,A.GetCommoditySearchResultsQuantity=oi,oq
  C_Item=oldItem
 end)
