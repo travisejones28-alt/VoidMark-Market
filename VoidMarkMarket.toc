@@ -1,11 +1,12 @@
 ## Interface: 16001
 ## Title: VoidMark Market
-## Notes: Forever market intelligence, live-validated trading and local ledger. Click to trade.
+## Notes: Price checks, mispost sniper, flip ledger and bank sync on top of Auctionator. Requires Auctionator.
 ## Author: Taliaa / OpenAI
 ## X-License: All Rights Reserved (c) 2026 Travis Jones
-## Version: 1.26.10
+## Version: 1.26.11
 ## SavedVariables: VoidMarkMarketDB, TaliaaTradeBetaDB, VoidMarkMarketFeedOut
-## OptionalDeps: Auctionator, VoidMarkPriceFeed
+## Dependencies: Auctionator
+## OptionalDeps: VoidMarkPriceFeed
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 
 Help.lua

@@ -1,3 +1,6 @@
+## 1.26.11 - Auctionator is required
+- Market now lists Auctionator as a required addon. Without Auctionator installed and enabled, WoW won't load Market (the AddOns list shows it as missing a dependency). Your saved data is kept either way.
+
 ## 1.26.10 - Price checks of recipes linked from a profession window
 - Fix: "pricecheck [Blacksmithing: Steel Weapon Chain]" (a recipe linked from the profession window) got no answer: that link is a recipe, not an item. Market now prices the item it makes (Steel Weapon Chain). Items whose names have a colon (Pattern:, Plans:, Recipe:) are unchanged.
 
