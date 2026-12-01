@@ -1,3 +1,10 @@
+## 1.26.0 - Warpath price feed: prices from your other accounts on this PC
+- With Warpath 3.15.0+, every character gets the latest prices from your other WoW accounts on this PC at login or /reload, no pairing needed (alts like Voidmark Kitty included). Characters on the same account already share prices.
+- Market saves this account's own latest prices when you log out or /reload (VoidMarkMarketFeedOut); Warpath copies them into the VoidMark Price Feed addon that every account loads.
+- Only prices newer than what you already have are taken. The in-game bank sync is untouched and keeps doing live updates.
+- No reload popups: you /reload when you want. The Sync screen shows what the feed last brought in.
+- First time: restart WoW fully once after Warpath makes the VoidMarkPriceFeed folder.
+
 ## 1.25.1 - Auctionator does the buying, selling and cancelling
 - Market's **Shopping, Selling and Listings** tabs are gone from the Auction House and the /vmm window. Use Auctionator's tabs for those. Your saved Market lists, ledger and settings are kept.
 - New **Snipe** tab (AH and /vmm window): the mispost sniper's hits, its ON/OFF switch and the flag %, minimum profit and sound dropdowns. Click a hit (or OPEN IN AUCTIONATOR) to open that item in Auctionator's Shopping tab and buy it there.

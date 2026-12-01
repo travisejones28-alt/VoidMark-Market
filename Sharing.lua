@@ -834,7 +834,8 @@ function M:SyncReport()
   'Sync mode: '..(r.peerV3 and 'packed (more prices per message, same safe send rate)' or 'standard (partner not on 1.21 yet)'),
   'Scan: '..tostring(self.scanState.status)..' | progress: '..tostring(self.scanState.progress or 0),
   'Diagnostics: '..tostring(r.lastSendError or diag.error or 'No recorded error'),
-  '', 'Bank scans automatically while its Auction House is open and cooldown permits.',
+  self.FeedStatusText and self:FeedStatusText() or '',
+  '', 'Scans come from Auctionator (AUTO SCAN THIS CHARACTER starts them while the AH is open).',
   'Both accounts must be online with reciprocal pairing. No group required.',
   'Whisper restrictions can block delivery; queued messages do not prove connection.',
   'Synced prices are observations, never live quotes or trade authorization.'},'\n')

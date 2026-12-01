@@ -869,6 +869,7 @@ assert(loadfile(addon..'Tests/release_1240_descan.lua'))()(M,check,jobs,advance,
 assert(loadfile(addon..'Tests/release_1241_inbound.lua'))()(M,check,jobs,advance,emit)
 assert(loadfile(addon..'Tests/release_1242_pc.lua'))()(M,check,jobs,advance,emit)
 assert(loadfile(addon..'Tests/release_1250_auctionator.lua'))()(M,check,jobs,advance,emit)
+assert(loadfile(addon..'Tests/release_1260_feed.lua'))()(M,check,jobs,advance,emit)
 assert(loadfile(addon..'Tests/mail_subject.lua'))()(M,check)
 assert(loadfile(addon..'Tests/help.lua'))()(M,check,addon)
 print('ALL '..total..' TESTS PASSED')

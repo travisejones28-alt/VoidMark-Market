@@ -159,6 +159,7 @@ local HELP={title='VoidMark Market: Help & commands',
  {title='FAQ',faq={
   {'Will Market buy or post on its own?','No. It never trades at login, from timers, scans, lists or messages. Every buy, post and cancel needs your click and confirmation.'},
   {'How do I share prices with my main?','Settings > Partner: type the other character\'s name and click PAIR on both accounts. Keep both online; the bank\'s scans reach the main by themselves.'},
+  {'How do my other accounts get my prices?','Two ways. Live: the partner sync (Settings > Partner) while both are online. At login or /reload: Warpath 3.15+ copies every account\'s latest prices into the VoidMark Price Feed addon, so any character on this PC (alts too) gets them. Restart WoW once the first time that addon appears.'},
   {'Where do prices come from?','Auctionator scans. Run its Scan (or Market\'s SCAN button, or turn on AUTO SCAN THIS CHARACTER in Sync) and Market reads every result with the time. Characters on one WoW account share prices already; another account gets them through the partner sync.'},
   {'What do CURRENT and STALE mean on tooltips?','CURRENT is from a recent scan. STALE is older than your maximum model age: check the AH before trusting it.'},
   {'How do I move or resize the Auction House?','Left-drag an empty part to move it; right-drag the title bar to resize. Settings > RESET WINDOW puts it back.'},
