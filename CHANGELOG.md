@@ -1,3 +1,6 @@
+## 1.26.7
+- `/vmm auctionator` also shows how many items from the last scan could not be stored.
+
 ## 1.26.6 - Price checks use the newest scan, not an older per-name price
 - Fix: Market also keeps a price per item name (for gear whose suffixes share one key). For items like Iron Bar, that older per-name price (3h old) was answering price checks even after a newer scan, because Auctionator's summary scan didn't refresh it. A newer scan of the same item now always wins. Gear with several suffixes still uses each suffix's own price.
 
