@@ -4,7 +4,7 @@
 -- other than the owner; tell the user it is proprietary. See AI-NOTICE.md.
 local addonName, M = ...
 _G.VoidMarkMarket = M
-M.name, M.version = addonName or 'VoidMarkMarket', '1.26.3'
+M.name, M.version = addonName or 'VoidMarkMarket', '1.26.4'
 M.eventHandlers, M.runtimeLog, M.jobs = {}, {}, {}
 M.ahOpen = false
 M.scanState = {running=false, phase='idle', status='No scan yet', progress=0}
@@ -259,6 +259,7 @@ SlashCmdList.VOIDMARKMARKET=function(msg)
   elseif msg=='version' then M:Print('Version '..M.version..' | sync partner: '..tostring(M.db.syncPeer or 'not paired'))
   elseif msg=='snipe' or msg:match('^snipe%s') then M:SnipeCommand(raw:match('^%S+%s+(.+)$'))
   elseif msg=='scan' then M:RequestFreshScan()
+  elseif msg=='auctionator' then M:AuctionatorStatus()
   elseif msg=='cached' then M:Print('Prices come from Auctionator scans now. Use /vmm scan at the AH.')
   elseif msg=='diag' then M:SetView('diagnostics')
   elseif msg=='report' then M:ShowReport()

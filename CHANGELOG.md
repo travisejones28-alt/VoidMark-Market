@@ -1,3 +1,8 @@
+## 1.26.4 - /vmm auctionator: see whether Auctionator scans reach Market
+- `/vmm auctionator` shows whether Market is listening to Auctionator, the last Auctionator scan event it saw, and what the last import gave (rows, items, anything skipped and why).
+- If an Auctionator scan arrives but no prices can be used, Market now says so in chat instead of staying quiet.
+- Also reads Auctionator's older-style scan rows (auctionInfo), in case this Auctionator build uses them.
+
 ## 1.26.3 - Sale alerts know prices you post in Auctionator
 - Market now remembers the price of every auction you post, whether you post with Auctionator or Blizzard's Sell tab, so the sale sound/banner shows your real price instead of "about X (market price)".
 - Opening Auctionator's Cancelling tab or Blizzard's Auctions tab also refreshes Market's copy of your listings for sale alerts.

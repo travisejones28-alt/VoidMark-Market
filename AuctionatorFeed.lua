@@ -45,10 +45,19 @@ function M:HookAuctionator()
  end}
  local ok=pcall(auctionator().EventBus.Register,auctionator().EventBus,listener,names)
  self.auctionatorHooked=ok
+ local d=self:AuctionatorDiag();d.hooked=ok;d.events=table.concat(names,', ')
  return ok
+end
+-- What Market last saw from Auctionator (kept across reloads; /vmm auctionator).
+function M:AuctionatorDiag()
+ local d=self.db and type(self.db.auctionatorDiag)=='table' and self.db.auctionatorDiag
+ if not d then d={};if self.db and not self.persistenceBlocked then self.db.auctionatorDiag=d end end
+ return d
 end
 function M:AuctionatorEvent(name,data)
  local ev=events()
+ local d=self:AuctionatorDiag();d.lastEvent=tostring(name);d.lastEventAt=time()
+ if type(data)=='table' then d.lastEventRows=#data end
  if name==ev.fullStart or name==ev.incStart then
   self.auctionatorScanning=time()
   self:SetScanStatus('Auctionator is scanning...',0.1)
@@ -110,7 +119,8 @@ end
 
 -- One Auctionator full-scan row: {replicateInfo={GetReplicateItemInfo...}, itemLink=link}
 function M:AuctionatorListing(grouped,summary,row,ctx)
- local info=type(row)=='table' and row.replicateInfo
+ -- Modern AH rows carry replicateInfo, older-style AH rows auctionInfo: same fields.
+ local info=type(row)=='table' and (row.replicateInfo or row.auctionInfo)
  if type(info)~='table' then return reject(summary,'badRow') end
  local name,texture,count,quality,_,level,_,_,_,buyout,_,_,_,owner,ownerFull,saleStatus,itemID=unpack(info,1,17)
  itemID=tonumber(itemID); count=tonumber(count); buyout=tonumber(buyout)
@@ -188,8 +198,13 @@ function M:ImportAuctionatorScan(rows,kind)
    if self.RecordBankerScan then self:RecordBankerScan(summary) end
    if self.QueueScanSharing then self:QueueScanSharing(self.db.lastDepthSnapshotAt) end
    s.running=false; s.phase='done'
+   local d=self:AuctionatorDiag()
+   d.lastImportAt=time();d.lastKind=kind;d.lastRows=#rows;d.lastItems=summary.uniqueItems;d.lastRejected=summary.invalidRecords
+   local why={};for r,n in pairs(summary.rejectedReasons) do why[#why+1]=r..' '..n end;d.lastReasons=table.concat(why,', ')
    self:SetScanStatus(string.format('From Auctionator: %d listings | %d items',summary.auctionsProcessed,summary.uniqueItems),1)
-   self:Print(string.format('Prices updated from Auctionator: %d items',summary.uniqueItems))
+   if summary.uniqueItems==0 then
+    self:Print('|cffff6060Auctionator scan read, but no prices could be used|r ('..#rows..' rows; '..(d.lastReasons~='' and d.lastReasons or 'no reason')..'). Send /vmm auctionator to the developer.')
+   else self:Print(string.format('Prices updated from Auctionator: %d items',summary.uniqueItems)) end
    if self.PruneDatabase then self:PruneDatabase() end
   end)
  end)
@@ -296,4 +311,15 @@ function M:SearchInAuctionator(name)
  if not ok then self:Print('Auctionator search failed: '..tostring(err)); return false end
  self.lastUserAHAction=GetTime and GetTime() or 0
  return true
+end
+
+-- /vmm auctionator: is Market listening, and what did the last scan give.
+function M:AuctionatorStatus()
+ local d=self:AuctionatorDiag()
+ local function ago(t) return t and (self:TooltipAgeText(t)..' ago') or 'never' end
+ self:Print('Auctionator: '..(self:AuctionatorLoaded() and 'loaded' or 'NOT loaded')..' | listening: '..(self.auctionatorHooked and 'yes' or 'NO')..(d.events and (' ('..d.events..')') or ''))
+ self:Print('Last Auctionator event: '..tostring(d.lastEvent or 'none')..' '..ago(d.lastEventAt)..(d.lastEventRows and (', '..d.lastEventRows..' rows') or ''))
+ self:Print('Last import: '..ago(d.lastImportAt)..(d.lastImportAt and (' | '..tostring(d.lastKind)..' scan, '..tostring(d.lastRows)..' rows -> '..tostring(d.lastItems)..' items, '..tostring(d.lastRejected)..' skipped'..(d.lastReasons and d.lastReasons~='' and (' ('..d.lastReasons..')') or '')) or ''))
+ local f=self:AuctionatorScanFrame()
+ self:Print('Auctionator scan type: '..(select(2,self:AuctionatorScanFrame()) and 'full (replicate)' or 'summary')..(f and '' or ' | open the AH once so Auctionator sets it up'))
 end
