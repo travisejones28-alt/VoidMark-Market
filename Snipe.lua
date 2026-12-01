@@ -77,7 +77,7 @@ function M:SnipeAlert(hit)
  for i=#s.hits,1,-1 do if s.hits[i].marketKey==hit.marketKey then table.remove(s.hits,i) end end
  table.insert(s.hits,1,hit);while #s.hits>MAX_HITS do table.remove(s.hits) end
  if self.db.settings.snipeSound~=false and self.PlaySaleSound and GetTime()>=(s.chimeAt or 0) then s.chimeAt=GetTime()+15;pcall(self.PlaySaleSound,self) end
- local text=('|cff40ff40MISPOST|r %s at %s - normally %s (%d%%), about +%s. Snipe tab: click it to buy in Auctionator.')
+ local text=('|cff40ff40MISPOST|r %s at %s - normally %s (%d%%), about +%s. VoidMark tab > Snipe: click it to buy in Auctionator.')
   :format(hit.name,self:Coins(hit.floor),self:Coins(hit.ref),hit.pct,self:Coins(hit.gain))
  self:Print(text)
  if UIErrorsFrame and UIErrorsFrame.AddMessage then pcall(UIErrorsFrame.AddMessage,UIErrorsFrame,'Mispost: '..hit.name..' '..hit.pct..'%',0.25,1,0.25) end

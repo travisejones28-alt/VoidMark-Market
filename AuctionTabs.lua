@@ -9,17 +9,16 @@ local _, M = ...
 -- plus one VoidMark tab for everything else (scanning, history, settings...).
 local sections = {
   -- 1.25.0: Shopping, Selling and Listings retired (Auctionator does them).
-  {key='snipe', label='Snipe', root='snipe'},
-  {key='flipledger', label='Flip Ledger', id='FlipLedger', root='flip ledger'},
+  -- 1.26.1: one VoidMark tab; Snipe and Flip Ledger are sections inside it.
   {key='voidmark', label='VoidMark'},
 }
-local toolViews = {market=true, banker=true, vendor=true, crafting=true, settings=true, tools=true, sync=true}
+local toolViews = {snipe=true, ['flip ledger']=true, market=true, banker=true, vendor=true, crafting=true, settings=true, tools=true, sync=true}
 M.auctionSections = sections
 
 function M:AuctionStartView(section)
   if section and section.root then return section.root end
   local v = self.db and self.db.settings.lastAuctionView
-  return toolViews[v] and v or 'market'
+  return toolViews[v] and v or 'snipe'
 end
 function M:RememberAuctionView(view)
   if self.auctionDock and self.dockSection=='voidmark' and toolViews[view] and self.db then

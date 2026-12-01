@@ -125,7 +125,7 @@ end
 -- Docked from Shopping/Selling/Cancelling the screen stands alone like an
 -- Auctionator tab (only a BACK button for sub-screens). The VoidMark tab shows
 -- the remaining sections. The standalone /vmm window shows everything.
-local tradingViews={browse=true,selling=true,['my auctions']=true,snipe=true}
+local tradingViews={browse=true,selling=true,['my auctions']=true}
 function M:LayoutNavigation(view)
  local section=self.auctionDock and self.dockSection
  local x=0

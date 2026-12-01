@@ -612,11 +612,10 @@ check('1.20 Flip Ledger is its own AH tab; the Shopping button opens that tab',f
  assert(M.flipScreen.rows[1]:IsShown() and M.flipScreen.rows[1].c[1]:GetText()=='Tab Test Vest','renders rows')
  M:SetView('browse');M:RenderUI();assert(not M.flipScreen:IsShown(),'hidden on other tabs')
  local clicked;local oldTabs,oldOpen=M.auctionTabs,M.ahOpen
- M.auctionTabs={{key='flipledger',button={GetScript=function() return function() clicked=true end end}}};M.ahOpen=true
- M:ShowFlipLedger();assert(clicked,'switches to the tab while the AH is open')
+ M.auctionTabs={{key='voidmark',button={GetScript=function() return function() clicked=true end end}}};M.ahOpen=true
+ M:ShowFlipLedger();assert(clicked and M.view=='flip ledger','switches to VoidMark > Flip Ledger while the AH is open')
  M.auctionTabs,M.ahOpen=oldTabs,oldOpen;M.db.flips={}
- local found;for _,sec in ipairs(M.auctionSections) do if sec.key=='flipledger' then found=sec end end
- assert(found and found.root=='flip ledger' and found.label=='Flip Ledger')
+ assert(#M.auctionSections==1 and M.auctionSections[1].key=='voidmark','one VoidMark tab (1.26.1)')
 end)
 
 check('1.20.1 History is never dropped: old sold rows fold into per-item totals; held items always kept',function()

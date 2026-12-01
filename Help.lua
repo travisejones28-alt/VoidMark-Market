@@ -166,5 +166,5 @@ local HELP={title='VoidMark Market: Help & commands',
   {'What is the sniper?','It watches scans for items posted far below their average (misposts) and lists them as hits. Set the % and minimum gain with /vmm snipe pct and /vmm snipe min.'},
   {'How do I copy prices without both online?','Transfer > Export Prices on one client, paste and Import Pasted Text on the other.'},
   {'A price looks wrong.','Hover it to see the source and age. Run a fresh /vmm scan at the AH. /vmm report helps find sync or scan problems.'},
-  {'Do I need Auctionator?','Yes. Auctionator does the scanning, buying, selling and cancelling. Market adds the Snipe and Flip Ledger tabs, price checks, bank sync and the rest. Clicking a Snipe hit, vendor deal or disenchant deal opens it in Auctionator\'s Shopping tab to buy.'}}}}}
+  {'Do I need Auctionator?','Yes. Auctionator does the scanning, buying, selling and cancelling. Market adds one VoidMark tab (Snipe, Flip Ledger and the rest inside it), price checks, bank sync and the rest. Clicking a Snipe hit, vendor deal or disenchant deal opens it in Auctionator\'s Shopping tab to buy.'}}}}}
 _G.VoidMarkMarketHelp=HelpWindow('VoidMarkMarketHelpWindow',HELP)

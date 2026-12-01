@@ -1,3 +1,7 @@
+## 1.26.1 - One VoidMark tab on the Auction House
+- Market's AH tabs are now a single **VoidMark** tab. **Snipe** and **Flip Ledger** are buttons along its top, next to Scanning, History, Vendor, Crafting, Settings and Tools (same in the /vmm window). It opens on the section you used last (Snipe the first time).
+- The other AH tabs are Blizzard's (Buy, Sell, Auctions) and Auctionator's (Shopping, Selling, Cancelling, Auctionator); Market can't remove those.
+
 ## 1.26.0 - Warpath price feed: prices from your other accounts on this PC
 - With Warpath 3.15.0+, every character gets the latest prices from your other WoW accounts on this PC at login or /reload, no pairing needed (alts like Voidmark Kitty included). Characters on the same account already share prices.
 - Market saves this account's own latest prices when you log out or /reload (VoidMarkMarketFeedOut); Warpath copies them into the VoidMark Price Feed addon that every account loads.

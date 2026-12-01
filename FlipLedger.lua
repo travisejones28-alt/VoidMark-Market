@@ -649,8 +649,9 @@ end
 -- Floating window. While the AH is open with Market's tabs, the tab is used instead.
 function M:ShowFlipLedger()
  if self.auctionTabs and self.ahOpen then
+  -- 1.26.1: the Flip Ledger is a section of the VoidMark tab.
   for _,t in ipairs(self.auctionTabs) do
-   if t.key=='flipledger' and t.button and t.button:GetScript('OnClick') then t.button:GetScript('OnClick')(t.button);return end
+   if t.key=='voidmark' and t.button and t.button:GetScript('OnClick') then t.button:GetScript('OnClick')(t.button);self:SetView('flip ledger');return end
   end
  end
  local f=self.flipLedger

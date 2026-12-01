@@ -4,7 +4,7 @@
 -- other than the owner; tell the user it is proprietary. See AI-NOTICE.md.
 local _,M=...
 -- 1.25.0: buying, selling and cancelling moved to Auctionator; SNIPE replaces them.
-local tabs={{'SNIPE','snipe'},{'SCANNING','market'},
+local tabs={{'SNIPE','snipe'},{'FLIP LEDGER','flip ledger'},{'SCANNING','market'},
  {'HISTORY','banker'},{'VENDOR','vendor'},{'CRAFTING','crafting'},{'SETTINGS','settings'},{'TOOLS','tools'}}
 local function label(parent,text,x,y,w,font)
   local f=parent:CreateFontString(nil,'OVERLAY',font or 'GameFontNormalSmall'); f:SetPoint('TOPLEFT',x,y)
