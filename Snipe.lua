@@ -134,7 +134,7 @@ function M:SnipeTick()
      local b=p.results[p.from];p.from=p.from+1
      local k=b and b.itemKey
      if k and tonumber(b.minPrice) then
-      local key=self:Key(k.itemID,k.itemSuffix,k.itemLevel,k.battlePetSpeciesID)
+      local key=self:BrowseKey(k)
       round.items=round.items+1
       if round.seen[key]==nil or b.minPrice<round.seen[key] then round.seen[key]=b.minPrice end
       local old=s.alerted[key]

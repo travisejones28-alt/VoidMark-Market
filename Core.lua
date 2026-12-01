@@ -4,7 +4,7 @@
 -- other than the owner; tell the user it is proprietary. See AI-NOTICE.md.
 local addonName, M = ...
 _G.VoidMarkMarket = M
-M.name, M.version = addonName or 'VoidMarkMarket', '1.26.4'
+M.name, M.version = addonName or 'VoidMarkMarket', '1.26.5'
 M.eventHandlers, M.runtimeLog, M.jobs = {}, {}, {}
 M.ahOpen = false
 M.scanState = {running=false, phase='idle', status='No scan yet', progress=0}
@@ -133,6 +133,21 @@ function M:Key(itemID,suffix,level,pet)
   if level~=0 or pet~=0 then return tostring(itemID)..':s'..suffix..':l'..level..':p'..pet end
   return suffix~=0 and (tostring(itemID)..':s'..suffix) or itemID
 end
+-- 1.26.5: the market key for an AH itemKey (browse results, owned auctions).
+-- Must match the full scan's key: items that aren't gear (bars, herbs, cloth)
+-- are just their item ID there, but the AH's itemKey can carry an item level
+-- for them, which filed their prices under a second key nobody read.
+function M:PlainItem(itemID)
+  local instant=C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+  if not instant then return false end
+  local ok,_,_,_,equip=pcall(instant,itemID)
+  return ok and (equip=='' or equip=='INVTYPE_BAG' or equip=='INVTYPE_NON_EQUIP_IGNORE') or false
+end
+function M:BrowseKey(k)
+  if type(k)~='table' then return nil end
+  if (tonumber(k.battlePetSpeciesID) or 0)==0 and (tonumber(k.itemSuffix) or 0)==0 and self:PlainItem(k.itemID) then return self:Key(k.itemID) end
+  return self:Key(k.itemID,k.itemSuffix,k.itemLevel,k.battlePetSpeciesID)
+end
 function M:ItemKey(m)
   return {itemID=m.itemID,itemSuffix=m.itemSuffix or 0,itemLevel=m.itemLevel or 0,battlePetSpeciesID=m.battlePetSpeciesID or 0}
 end
@@ -260,6 +275,7 @@ SlashCmdList.VOIDMARKMARKET=function(msg)
   elseif msg=='snipe' or msg:match('^snipe%s') then M:SnipeCommand(raw:match('^%S+%s+(.+)$'))
   elseif msg=='scan' then M:RequestFreshScan()
   elseif msg=='auctionator' then M:AuctionatorStatus()
+  elseif msg=='item' or msg:match('^item%s') then M:ItemPriceReport(raw:match('^%S+%s+(.+)$'))
   elseif msg=='cached' then M:Print('Prices come from Auctionator scans now. Use /vmm scan at the AH.')
   elseif msg=='diag' then M:SetView('diagnostics')
   elseif msg=='report' then M:ShowReport()

@@ -143,7 +143,7 @@ function M:CaptureOwnedAuctions()
       local info=all and all[i]; if not all and A.GetOwnedAuctionInfo then local ok,v=pcall(A.GetOwnedAuctionInfo,i); if ok then info=v end end
       i=i+1
       if type(info)=='table' and type(info.itemKey)=='table' then
-        local key=self:Key(info.itemKey.itemID,info.itemKey.itemSuffix,info.itemKey.itemLevel,info.itemKey.battlePetSpeciesID)
+        local key=self:BrowseKey(info.itemKey)
         local m=self.db.market[key]; local qty=tonumber(info.quantity) or 1
         -- Stackables (commodities): the AH gives the price per item already;
         -- dividing by the quantity again made 3 Rosecap at 15s 89c look like

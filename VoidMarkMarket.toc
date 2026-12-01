@@ -3,7 +3,7 @@
 ## Notes: Forever market intelligence, live-validated trading and local ledger. Click to trade.
 ## Author: Taliaa / OpenAI
 ## X-License: All Rights Reserved (c) 2026 Travis Jones
-## Version: 1.26.4
+## Version: 1.26.5
 ## SavedVariables: VoidMarkMarketDB, TaliaaTradeBetaDB, VoidMarkMarketFeedOut
 ## OptionalDeps: Auctionator, VoidMarkPriceFeed
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01

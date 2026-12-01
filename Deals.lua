@@ -347,7 +347,7 @@ function M:SearchShopTerms(list,onlyTerm)
     local result=C_AuctionHouse.GetBrowseResults() or {}
     for i=1,math.min(5000,#result) do
      local b=result[i];local k=b.itemKey
-     local key=k and self:Key(k.itemID,k.itemSuffix,k.itemLevel,k.battlePetSpeciesID)
+     local key=k and self:BrowseKey(k)
      if key and self:Finite(b.minPrice,1,1e12) then
       self:RecordLiveFloor(key,b.minPrice,b.totalQuantity)
       local old=run.byKey[key]

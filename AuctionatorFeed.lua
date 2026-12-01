@@ -153,11 +153,14 @@ function M:AuctionatorSummary(grouped,summary,row,ctx)
  local price=tonumber(type(row)=='table' and row.minPrice); local qty=tonumber(type(row)=='table' and row.totalQuantity)
  if type(k)~='table' or not price or price<1 or not qty or qty<1 then return reject(summary,'badRow') end
  local itemID=tonumber(k.itemID)
- local key=self:Key(itemID,k.itemSuffix,k.itemLevel,k.battlePetSpeciesID)
+ local key=self:BrowseKey(k)
  if not key then return reject(summary,'badKey') end
  local info=C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo and select(2,pcall(C_AuctionHouse.GetItemKeyInfo,k))
- local name=self:KeyInfoName(info) or self:ItemName(itemID)
- local g=group(grouped,summary,key,itemID,tonumber(k.itemSuffix) or 0,tonumber(k.itemLevel) or 0,tonumber(k.battlePetSpeciesID) or 0,nil,name,
+ local saved=type(self.db.market[key])=='table' and self.db.market[key].name or nil
+ if type(saved)=='string' and saved:match('^Item %d+$') then saved=nil end
+ local name=self:KeyInfoName(info) or saved or self:ItemName(itemID)
+ local plain=key==itemID
+ local g=group(grouped,summary,key,itemID,tonumber(k.itemSuffix) or 0,plain and 0 or (tonumber(k.itemLevel) or 0),tonumber(k.battlePetSpeciesID) or 0,nil,name,
   type(info)=='table' and info.iconFileID or nil,type(info)=='table' and info.quality or nil,nil)
  if not ctx.baseSeen[itemID] then ctx.baseSeen[itemID]=true; summary.uniqueBaseItems=summary.uniqueBaseItems+1 end
  -- A summary has only the lowest price: count it once at that price.
@@ -322,4 +325,67 @@ function M:AuctionatorStatus()
  self:Print('Last import: '..ago(d.lastImportAt)..(d.lastImportAt and (' | '..tostring(d.lastKind)..' scan, '..tostring(d.lastRows)..' rows -> '..tostring(d.lastItems)..' items, '..tostring(d.lastRejected)..' skipped'..(d.lastReasons and d.lastReasons~='' and (' ('..d.lastReasons..')') or '')) or ''))
  local f=self:AuctionatorScanFrame()
  self:Print('Auctionator scan type: '..(select(2,self:AuctionatorScanFrame()) and 'full (replicate)' or 'summary')..(f and '' or ' | open the AH once so Auctionator sets it up'))
+end
+
+-- 1.26.5 one-time fix: prices that went under a second key -------------------
+-- Before 1.26.5 an Auctionator summary scan (and the sniper) filed items that
+-- aren't gear under "<id>:s0:l<level>:p0" instead of "<id>", so price checks
+-- kept reading the old price. Fold those into the normal key: the newer one
+-- wins, histories are kept together.
+local function mergeHistory(a,b)
+ local out={}
+ for _,list in ipairs({a,b}) do if type(list)=='table' then for _,h in ipairs(list) do if type(h)=='table' then out[#out+1]=h end end end end
+ table.sort(out,function(x,y) return (tonumber(x.at) or 0)<(tonumber(y.at) or 0) end)
+ while #out>60 do table.remove(out,1) end
+ return out
+end
+function M:FixSplitPlainKeys()
+ if self.persistenceBlocked or not self.db or type(self.db.market)~='table' or self.db.plainKeyFix==1 then return 0 end
+ local moved=0
+ for _,book in ipairs({'market','sharedPrices'}) do
+  local t=self.db[book]
+  if type(t)=='table' then
+   local bad={}
+   for key in pairs(t) do
+    local id=type(key)=='string' and tonumber(key:match('^(%d+):s0:l%d+:p0$'))
+    if id and self:PlainItem(id) then bad[#bad+1]={key,id} end
+   end
+   for _,b in ipairs(bad) do
+    local entry,base=t[b[1]],t[b[2]]
+    local newer=type(entry)=='table' and (not base or (tonumber(entry.lastSeen or entry.at) or 0)>(tonumber(base.lastSeen or base.at) or 0))
+    if newer then
+     if book=='market' then
+      entry.marketKey=b[2];entry.itemLevel=0
+      entry.history=mergeHistory(type(base)=='table' and base.history,entry.history)
+      if type(base)=='table' and (not entry.name or entry.name:match('^Item %d+$')) then entry.name=base.name end
+     else entry.key=b[2] end
+     t[b[2]]=entry
+    end
+    t[b[1]]=nil;moved=moved+1
+   end
+  end
+ end
+ self.db.plainKeyFix=1
+ if moved>0 and self.RebuildIndexes then self:RebuildIndexes() end
+ return moved
+end
+M:RegisterHandler('PLAYER_LOGIN',function(self) pcall(self.FixSplitPlainKeys,self) end)
+M:RegisterHandler('PLAYER_ENTERING_WORLD',function(self) pcall(self.FixSplitPlainKeys,self) end)
+
+-- /vmm item NAME: every saved price for an item name (to check what a price check reads).
+function M:ItemPriceReport(q)
+ q=tostring(q or ''):lower():match('^%s*(.-)%s*$')
+ if #q<3 then self:Print('/vmm item <item name>');return end
+ local n=0
+ for key,m in pairs(self.db.market) do
+  local name=type(m)=='table' and self:PriceCheckItemName(m)
+  if name and name:lower()==q then
+   n=n+1
+   local p=self:PriceObservation(key)
+   self:Print(('%s  key %s | own scan %s ago, %s | shown: %s, %s ago (%s)'):format(name,tostring(key),
+    m.lastSeen and self:TooltipAgeText(m.lastSeen) or '?',m.latest and m.latest.floor and self:PlainCoins(m.latest.floor) or '?',
+    p and p.floor and self:PlainCoins(p.floor) or '?',p and p.at and self:TooltipAgeText(p.at) or '?',p and p.source or '?'))
+  end
+ end
+ if n==0 then self:Print('No saved price named "'..q..'".') end
 end

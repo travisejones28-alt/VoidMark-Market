@@ -1,3 +1,8 @@
+## 1.26.5 - Auctionator scans now update the prices price checks read
+- Fix: Auctionator's summary scan filed items that aren't gear (bars, herbs, cloth...) under a second key with an item level, so price checks kept reading the older price ("Iron Bar ... (3h ago)" right after a scan). They now use the same key as everything else. The sniper, flip searches and your listings use the same rule.
+- One time, at login: prices already filed under the second key are folded back into the normal one (newer price wins, history kept).
+- `/vmm item NAME` lists every saved price for an item and which one price checks use.
+
 ## 1.26.4 - /vmm auctionator: see whether Auctionator scans reach Market
 - `/vmm auctionator` shows whether Market is listening to Auctionator, the last Auctionator scan event it saw, and what the last import gave (rows, items, anything skipped and why).
 - If an Auctionator scan arrives but no prices can be used, Market now says so in chat instead of staying quiet.
