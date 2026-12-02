@@ -124,7 +124,7 @@ function M:DisenchantAdvice(item)
  -- The item itself on the AH (exact suffix/level variant only).
  if meta.bind~=1 and meta.bind~=4 then
   local key=type(item)=='string' and self:LinkIdentity(item) or self:Key(meta.itemID)
-  local p=key and self:PriceObservation(key)
+  local p=self:PriceOrAuctionator(key,type(item)=='string' and item or meta.itemID)
   if p and self:Finite(p.floor,1,1e12) then
    a.auction=math.floor(p.floor*cut);a.auctionStale=time()-p.at>maxAge or p.unverified
    a.options[#a.options+1]={kind='Auction',value=a.auction,stale=a.auctionStale}
@@ -135,7 +135,7 @@ function M:DisenchantAdvice(item)
   if yields then
    local value,missing,stale,oldest=0,0,false,nil;a.yields={};a.learned=learned
    for _,y in ipairs(yields) do
-    local p=self:PriceObservation(self:Key(y.itemID))
+    local p=self:PriceOrAuctionator(self:Key(y.itemID),y.itemID)
     local row={itemID=y.itemID,name=matName(self,y.itemID),chance=y.chance,expected=y.expected,min=y.min,max=y.max}
     if p and self:Finite(p.floor,1,1e12) then
      row.unit=p.floor;row.value=p.floor*y.expected*cut;value=value+row.value

@@ -1,3 +1,8 @@
+## 1.26.12 - Disenchant advice uses Auctionator's prices
+- Shift-tooltip Disenchant value and the Vendor / Auction / Disenchant "Best" call now use Auctionator's price for an item or material when Market has no saved price of its own (or Auctionator's is at least a day newer). Before, it said "no prices - scan the AH" even when Auctionator had prices.
+- The bag Disenchant window uses the same prices.
+- Market's grey "Auction: No price yet" line is hidden when Auctionator already shows an Auction price for the item.
+
 ## 1.26.11 - Auctionator is required
 - Market now lists Auctionator as a required addon. Without Auctionator installed and enabled, WoW won't load Market (the AddOns list shows it as missing a dependency). Your saved data is kept either way.
 

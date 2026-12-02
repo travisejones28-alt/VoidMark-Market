@@ -125,6 +125,8 @@ function M:AppendMarketTooltip(tip,link,count)
  if not p then
   local tp=self:TSMPrice(link)
   if tp then tip:AddDoubleLine('Auction |cff999999(TSM)|r',self:Coins(tp),1,.82,0,1,1,1);return end
+  -- 1.26.12: Auctionator's own Auction line already shows its price.
+  if self.AuctionatorPrice and self:AuctionatorPrice(link) then return end
   if self.db.settings.tooltipNoData~=false and not bindBlocksAuction(link) then
    tip:AddDoubleLine('Auction','|cff999999No price yet|r',1,.82,0,.6,.6,.6)
   end

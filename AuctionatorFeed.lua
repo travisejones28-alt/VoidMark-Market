@@ -297,6 +297,21 @@ function M:AuctionatorPrice(item)
  return p,(okA and tonumber(age)) or nil
 end
 
+-- 1.26.12: Market's saved price, or Auctionator's when Market has none (or
+-- Auctionator's is at least a day newer). Used by the disenchant advice so
+-- Vendor vs Auction vs Disenchant works from Auctionator's data too.
+-- Auctionator only knows the day it last saw a price, not the minute.
+function M:PriceOrAuctionator(key,item)
+ local p=key and self:PriceObservation(key)
+ if p and not self:Finite(p.floor,1,1e12) then p=nil end
+ local ap,days=nil,nil
+ if item~=nil then ap,days=self:AuctionatorPrice(item) end
+ if not ap then return p end
+ local at=days and (time()-math.max(0,days)*86400) or nil
+ if p and (not at or at<=p.at+86400) then return p end
+ return {floor=ap,at=at or time(),unverified=at==nil,source='Auctionator'}
+end
+
 -- Buying in Auctionator ------------------------------------------------------
 -- 1.25.0: Market's Snipe, Vendor deals, flip candidates and the disenchant scan
 -- open the item in Auctionator's Shopping tab (an exact-name search).
