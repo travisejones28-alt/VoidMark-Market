@@ -1,3 +1,8 @@
+## 1.26.14 - Scans store every item again
+- Fix: once Market held 20,000 saved prices, every item new to it was thrown away on each scan ("1719 not stored" in /vmm auctionator). Those items never got a price, so guild price checks answered from older data ("2d ago") or a character with nothing fresher.
+- Items that aren't gear (gems, ore, herbs, bars, cloth...) are now always stored. Only gear item-level/suffix variants have a limit, raised to 60,000.
+- `/vmm auctionator` says how many were skipped for the storage limit.
+
 ## 1.26.13 - Price checks answer from the freshest scan
 - Fix: with Voidmark Bank and your main both online, guild/party price checks always went to the bank, even when the main had a scan from minutes ago. The bank answered with its own older price ("seen during last scan (18h ago)"), and when the bank had no price for an item nobody answered.
 - Now each character with a price sends its hidden claim and the freshest scan answers; a tie (same synced price) still goes to the name that sorts first. Whispers are unchanged.

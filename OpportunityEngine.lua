@@ -99,6 +99,7 @@ end
 function M:GetTopOpportunities(limit)
   local out={}; for i=1,math.min(limit or 200,#self.db.opportunities) do out[i]=self.db.opportunities[i] end; return out
 end
+M.MAX_STORED_MARKETS=60000
 function M:FinalizeMarketScan(grouped,summary,done)
   self.db.scanSequence=self.db.scanSequence+1; local scanID=self.db.scanSequence; local cursor=nil; local at=time(); local updated=0
   local storedCount=#(self.marketIndex or {})
@@ -107,7 +108,11 @@ function M:FinalizeMarketScan(grouped,summary,done)
       local k,g=next(grouped,cursor); cursor=k
       if k==nil then return true end
       local isNew=not self.db.market[k]
-      if not self.db.market[k] and storedCount>=20000 then summary.skippedMarkets=summary.skippedMarkets+1
+      -- 1.26.14: the 20,000 cap threw away every new item once it was reached
+      -- (1,719 of 4,274 in one Auctionator scan). Items that aren't gear are
+      -- always stored; only gear item-level/suffix variants are capped.
+      if not self.db.market[k] and storedCount>=M.MAX_STORED_MARKETS and not (g.itemSuffix==0 and g.itemLevel==0 and (g.battlePetSpeciesID or 0)==0) then
+        summary.skippedMarkets=summary.skippedMarkets+1;summary.storageFull=(summary.storageFull or 0)+1
       elseif g.analysisIncomplete then
         summary.skippedMarkets=summary.skippedMarkets+1
         if self.db.market[k] then self.db.market[k].analysisIncomplete=true end

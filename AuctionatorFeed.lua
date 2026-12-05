@@ -202,7 +202,7 @@ function M:ImportAuctionatorScan(rows,kind)
    if self.QueueScanSharing then self:QueueScanSharing(self.db.lastDepthSnapshotAt) end
    s.running=false; s.phase='done'
    local d=self:AuctionatorDiag()
-   d.lastImportAt=time();d.lastKind=kind;d.lastRows=#rows;d.lastItems=summary.uniqueItems;d.lastRejected=summary.invalidRecords;d.lastNotStored=summary.skippedMarkets
+   d.lastImportAt=time();d.lastKind=kind;d.lastRows=#rows;d.lastItems=summary.uniqueItems;d.lastRejected=summary.invalidRecords;d.lastNotStored=summary.skippedMarkets;d.lastStorageFull=summary.storageFull or 0
    local why={};for r,n in pairs(summary.rejectedReasons) do why[#why+1]=r..' '..n end;d.lastReasons=table.concat(why,', ')
    self:SetScanStatus(string.format('From Auctionator: %d listings | %d items',summary.auctionsProcessed,summary.uniqueItems),1)
    if summary.uniqueItems==0 then
@@ -337,7 +337,7 @@ function M:AuctionatorStatus()
  local function ago(t) return t and (self:TooltipAgeText(t)..' ago') or 'never' end
  self:Print('Auctionator: '..(self:AuctionatorLoaded() and 'loaded' or 'NOT loaded')..' | listening: '..(self.auctionatorHooked and 'yes' or 'NO')..(d.events and (' ('..d.events..')') or ''))
  self:Print('Last Auctionator event: '..tostring(d.lastEvent or 'none')..' '..ago(d.lastEventAt)..(d.lastEventRows and (', '..d.lastEventRows..' rows') or ''))
- self:Print('Last import: '..ago(d.lastImportAt)..(d.lastImportAt and (' | '..tostring(d.lastKind)..' scan, '..tostring(d.lastRows)..' rows -> '..tostring(d.lastItems)..' items ('..tostring(d.lastNotStored or 0)..' not stored), '..tostring(d.lastRejected)..' skipped'..(d.lastReasons and d.lastReasons~='' and (' ('..d.lastReasons..')') or '')) or ''))
+ self:Print('Last import: '..ago(d.lastImportAt)..(d.lastImportAt and (' | '..tostring(d.lastKind)..' scan, '..tostring(d.lastRows)..' rows -> '..tostring(d.lastItems)..' items ('..tostring(d.lastNotStored or 0)..' not stored'..((d.lastStorageFull or 0)>0 and (', '..d.lastStorageFull..' gear variants over the storage limit') or '')..'), '..tostring(d.lastRejected)..' skipped'..(d.lastReasons and d.lastReasons~='' and (' ('..d.lastReasons..')') or '')) or ''))
  local f=self:AuctionatorScanFrame()
  self:Print('Auctionator scan type: '..(select(2,self:AuctionatorScanFrame()) and 'full (replicate)' or 'summary')..(f and '' or ' | open the AH once so Auctionator sets it up'))
 end
