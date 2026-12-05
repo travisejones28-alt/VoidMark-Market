@@ -1,3 +1,7 @@
+## 1.26.13 - Price checks answer from the freshest scan
+- Fix: with Voidmark Bank and your main both online, guild/party price checks always went to the bank, even when the main had a scan from minutes ago. The bank answered with its own older price ("seen during last scan (18h ago)"), and when the bank had no price for an item nobody answered.
+- Now each character with a price sends its hidden claim and the freshest scan answers; a tie (same synced price) still goes to the name that sorts first. Whispers are unchanged.
+
 ## 1.26.12 - Disenchant advice uses Auctionator's prices
 - Shift-tooltip Disenchant value and the Vendor / Auction / Disenchant "Best" call now use Auctionator's price for an item or material when Market has no saved price of its own (or Auctionator's is at least a day newer). Before, it said "no prices - scan the AH" even when Auctionator had prices.
 - The bag Disenchant window uses the same prices.

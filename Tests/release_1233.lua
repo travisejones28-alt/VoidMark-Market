@@ -204,31 +204,35 @@ check('1.23.37 price check sweep: amounts, several items, how-to, instance chat,
  assert(#sent-n<=6,'spam answered '..(#sent-n))
  SendChatMessage=nil;C_Timer=oldTimer;C_Item=oldC
 end)
-check('1.23.43 paired characters both online: only one answers in guild/party; whispers always answered',function()
+check('1.26.13 paired characters both online: the fresher scan answers in guild, not always the bank',function()
  VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()
- local sent={};SendChatMessage=function(t,ch,_,to) sent[#sent+1]={t,ch,to} end
- local oldTimer=C_Timer;C_Timer=nil
- local PC=M.priceCheck;PC.pending={};PC.answered={};PC.sent={};PC.lastSend=nil;PC.askers={}
- M.db.market['b']={marketKey='b',itemID=2841,name='Bronze Bar',lastSeen=time()-60,latest={floor=189,quantity=40},observations=1}
+ local sent,addon={},{};SendChatMessage=function(t,ch,_,to) sent[#sent+1]={t,ch,to} end
+ local oldTimer,oldChat=C_Timer,C_ChatInfo;C_Timer=nil
+ C_ChatInfo={SendAddonMessage=function(prefix,msg,ch) addon[#addon+1]={prefix,msg,ch} end,RegisterAddonMessagePrefix=function() return true end}
+ local PC=M.priceCheck;PC.pending={};PC.answered={};PC.sent={};PC.lastSend=nil;PC.askers={};PC.claims={}
+ local scanAt=time()-300
+ M.db.market['b']={marketKey='b',itemID=2841,name='Bronze Bar',lastSeen=scanAt,latest={floor=189,quantity=40},observations=1}
  local oldName,oldOnline=M.PlayerCharacterName,M.PartnerOnline
- local me,online='Voidmark Soulreaver',true
- M.PlayerCharacterName=function() return me end;M.PartnerOnline=function() return online end
- local function ask(ev,who) PC.sent={};advance(3);emit(ev,'pc bronze bar',who or 'Guildie');advance(3);M:PriceCheckFlush() end
- -- Soulreaver, bank online: the bank answers, Soulreaver stays quiet.
+ local me='Voidmark Soulreaver'
+ M.PlayerCharacterName=function() return me end;M.PartnerOnline=function() return true end
  M.db.syncPeer='Voidmark Bank'
- ask('CHAT_MSG_GUILD');assert(#sent==0,'main stays quiet while the bank is on')
- ask('CHAT_MSG_PARTY');assert(#sent==0)
- ask('CHAT_MSG_WHISPER','Asker');assert(#sent==1 and sent[1][2]=='WHISPER','whispers to this character are still answered')
- -- Bank side of the same pair: it answers.
- sent={};me='Voidmark Bank';M.db.syncPeer='Voidmark Soulreaver'
- ask('CHAT_MSG_GUILD');assert(#sent==1 and sent[1][2]=='GUILD',tostring(#sent))
- -- Bank offline: Soulreaver answers.
- sent={};me='Voidmark Soulreaver';M.db.syncPeer='Voidmark Bank';online=false
- ask('CHAT_MSG_GUILD');assert(#sent==1 and sent[1][2]=='GUILD')
- -- Not paired: answers as before.
- sent={};M.db.syncPeer=nil;online=true
- ask('CHAT_MSG_GUILD');assert(#sent==1)
- M.PlayerCharacterName,M.PartnerOnline=oldName,oldOnline;C_Timer=oldTimer
+ local function ask(ev,claim) sent={};addon={};PC.sent={};PC.claims={};advance(3);emit(ev,'pc bronze bar','Guildie')
+  if claim then emit('CHAT_MSG_ADDON','VMMPC','C\tbronze bar\t'..claim.at,'GUILD',claim.who) end
+  advance(3);M:PriceCheckFlush() end
+ -- Main scanned 5m ago, bank's price is 18h old: the main answers (it used to stay quiet).
+ ask('CHAT_MSG_GUILD',{at=time()-18*3600,who='Voidmark Bank'});assert(#sent==1 and sent[1][2]=='GUILD','fresher main answers')
+ assert(addon[1] and addon[1][1]=='VMMPC','main sends its claim')
+ -- Bank side: the main claims a fresher scan, the bank stays quiet.
+ me='Voidmark Bank';M.db.syncPeer='Voidmark Soulreaver';M.db.market['b'].lastSeen=time()-18*3600
+ ask('CHAT_MSG_GUILD',{at=time(),who='Voidmark Soulreaver'});assert(#sent==0,'older bank stays quiet')
+ -- Same synced price on both: only the name sorting first (the bank) answers.
+ local same=time()-600;M.db.market['b'].lastSeen=same
+ ask('CHAT_MSG_GUILD',{at=same,who='Voidmark Soulreaver'});assert(#sent==1,'bank wins the tie')
+ me='Voidmark Soulreaver';M.db.syncPeer='Voidmark Bank'
+ ask('CHAT_MSG_GUILD',{at=same,who='Voidmark Bank'});assert(#sent==0,'main loses the tie')
+ -- Whispers to this character are always answered.
+ ask('CHAT_MSG_WHISPER');assert(#sent==1 and sent[1][2]=='WHISPER')
+ M.PlayerCharacterName,M.PartnerOnline=oldName,oldOnline;C_Timer,C_ChatInfo=oldTimer,oldChat
 end)
 check('1.23.44 other players with Market: freshest scan answers via hidden claims, others stay quiet',function()
  VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()

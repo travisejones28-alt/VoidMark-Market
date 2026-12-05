@@ -178,7 +178,7 @@ PASS 1.9.6 Bank sync header updates on every view without a full redraw
 PASS 1.9.6 Unanswered probes retry within a minute and an offline notice waits only 1m
 PASS 1.9.12 scans get a larger frame budget only while scanning at the AH, out of combat
 PASS 1.9.12 player identity is read once per scan, missing items are requested, timing is reported
-BENCH scan: 87 frames (1.4s at 60fps, 2.9s at 30fps), worst frame 12.1ms, cpu 0.84s | after:share-scan=20 done=1 model=49 processing=17
+BENCH scan: 67 frames (1.1s at 60fps, 2.2s at 30fps), worst frame 12.1ms, cpu 0.63s | after:share-scan=15 done=1 model=40 processing=11
 PASS BENCH full scan frames (25k auctions, 5k items, 8k stored)
 PASS 1.9.13 history stores only the fields it needs; latest keeps the full snapshot
 PASS 1.9.13 history saved by older versions is shrunk once at login without losing prices
@@ -335,7 +335,7 @@ PASS 1.23.35 typed price checks: "price check bronze bar" without a link
 PASS 1.23.36 typed price checks forgive typos
 PASS 1.23.36 typed price check finds items a full scan saved without a name (Tin Ore)
 PASS 1.23.37 price check sweep: amounts, several items, how-to, instance chat, limits, listed count, names kept
-PASS 1.23.43 paired characters both online: only one answers in guild/party; whispers always answered
+PASS 1.26.13 paired characters both online: the fresher scan answers in guild, not always the bank
 PASS 1.23.44 other players with Market: freshest scan answers via hidden claims, others stay quiet
 PASS 1.23.37 unnamed scanned items are queued for slow name loading
 PASS 1.23.45 an empty realm name at load never sends prices to an empty "|Horde" copy

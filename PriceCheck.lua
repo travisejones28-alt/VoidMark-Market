@@ -373,8 +373,11 @@ function M:HandlePriceCheckInner(event,msg,sender)
   if channel=='WHISPER' then note('sent how to use it',sender);self:QueuePriceCheckReply(channel,target,'?help',HELP,false) end
   return self:SchedulePriceCheckFlush()
  end
- -- Both paired characters online in the same guild/party: only one answers.
- if channel~='WHISPER' and self:PartnerAnswersPriceChecks() then note('your other character answers this one',sender);return end
+ -- 1.26.13: paired characters no longer hand guild/party asks to the name that
+ -- sorts first. That made Voidmark Bank answer with its own older scan while the
+ -- main had a scan from minutes ago (or stay silent when the bank had no price
+ -- and the main deferred). The hidden claims below already pick one answer: the
+ -- freshest scan wins, ties go to the name that sorts first.
  note('reply queued ('..channel..')',sender)
  for _,it in ipairs(ask.items) do
   if it.link then
