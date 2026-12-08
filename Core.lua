@@ -4,7 +4,7 @@
 -- other than the owner; tell the user it is proprietary. See AI-NOTICE.md.
 local addonName, M = ...
 _G.VoidMarkMarket = M
-M.name, M.version = addonName or 'VoidMarkMarket', '1.26.14'
+M.name, M.version = addonName or 'VoidMarkMarket', '1.26.15'
 M.eventHandlers, M.runtimeLog, M.jobs = {}, {}, {}
 M.ahOpen = false
 M.scanState = {running=false, phase='idle', status='No scan yet', progress=0}
@@ -214,6 +214,10 @@ M.eventFrame:SetScript('OnEvent',function(_,event,...)
     local ok,err=pcall(fn,M,event,unpack(args)); if not ok then M:Log('EVENT ERROR',event..': '..tostring(err)) end
   end
   if t0 then M:PerfAdd(event,debugprofilestop()-t0) end
+  -- Last thing before WoW writes the file: save big tables as text blocks.
+  if event=='PLAYER_LOGOUT' and M.PackSavedData then
+    local ok,err=pcall(M.PackSavedData,M); if not ok then M:Log('SAVE',tostring(err)) end
+  end
 end)
 -- /vmm perf: 10 seconds of VoidMark Market CPU use by event and update step.
 function M:PerfAdd(name,ms)

@@ -3,7 +3,7 @@
 ## Notes: Price checks, mispost sniper, flip ledger and bank sync on top of Auctionator. Requires Auctionator.
 ## Author: Taliaa / OpenAI
 ## X-License: All Rights Reserved (c) 2026 Travis Jones
-## Version: 1.26.14
+## Version: 1.26.15
 ## SavedVariables: VoidMarkMarketDB, TaliaaTradeBetaDB, VoidMarkMarketFeedOut
 ## Dependencies: Auctionator
 ## OptionalDeps: VoidMarkPriceFeed
@@ -11,6 +11,7 @@
 
 Help.lua
 Core.lua
+SavedPack.lua
 Database.lua
 APIProbe.lua
 AHQueue.lua

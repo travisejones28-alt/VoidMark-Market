@@ -1,3 +1,9 @@
+## 1.26.15 - Saved prices load again ("constant table overflow")
+- Fix: with 60,000 stored prices, VoidMarkMarket.lua held more different values than WoW can load from one file (Lua's limit is 262,143), so WoW refused the whole file at login ("Error loading ... VoidMarkMarket.lua: constant table overflow") and Market started empty.
+- Market now saves its big tables (prices, history, ledger...) as text blocks of about 60 KB each, which WoW loads without limit, and turns them back into tables at login. Nothing is dropped or rounded. The Warpath price feed (VoidMarkMarketFeedOut) is saved as before.
+- A saved block that can't be read is kept in the file (packFailed) instead of being thrown away.
+- tools/repair_savedvars.py converts a file that already hits the error into the new format and checks it loads and holds the same data.
+
 ## 1.26.14 - Scans store every item again
 - Fix: once Market held 20,000 saved prices, every item new to it was thrown away on each scan ("1719 not stored" in /vmm auctionator). Those items never got a price, so guild price checks answered from older data ("2d ago") or a character with nothing fresher.
 - Items that aren't gear (gems, ore, herbs, bars, cloth...) are now always stored. Only gear item-level/suffix variants have a limit, raised to 60,000.
