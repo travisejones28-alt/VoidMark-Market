@@ -313,6 +313,40 @@ check('1.26.16 "pc iron bar": a guess (Dark Iron Bar) stays quiet when another c
  ask('C\tiron bar\t'..(time()-99999)..'\t1');assert(#sent==1 and sent[1][1]:find('[Iron Bar] 4s 47c',1,true),tostring(sent[1] and sent[1][1]))
  M.PlayerCharacterName,M.PartnerOnline=oldName,oldOnline;C_Timer,C_ChatInfo,C_Item,GetItemInfo=oldTimer,oldChat,oldC,oldG
 end)
+check('1.26.17 guild price checks: nothing older than 24h; a fresh scan still answers after a stale one',function()
+ VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()
+ local sent={};SendChatMessage=function(t,ch,_,to) sent[#sent+1]={t,ch,to} end
+ local oldTimer,oldChat=C_Timer,C_ChatInfo;C_Timer=nil
+ C_ChatInfo={SendAddonMessage=function() end,RegisterAddonMessagePrefix=function() return true end}
+ local PC=M.priceCheck;PC.pending={};PC.answered={};PC.answeredAt={};PC.sent={};PC.lastSend=nil;PC.askers={};PC.claims={}
+ local oldName,oldOnline,oldTSM,oldAP=M.PlayerCharacterName,M.PartnerOnline,M.TSMPrice,M.AuctionatorPrice
+ M.PlayerCharacterName=function() return 'Voidmark Soulreaver' end;M.PartnerOnline=function() return false end;M.db.syncPeer=nil
+ M.TSMPrice=function() return nil end;M.AuctionatorPrice=function() return nil end
+ M.db.market.o={marketKey='o',itemID=11370,name='Dark Iron Ore',lastSeen=time()-5*86400,latest={floor=2948,quantity=2442},observations=1}
+ local function ask(ev,msg,answer)
+  sent={};PC.sent={};PC.claims={};PC.answered={};PC.answeredAt={};advance(3);emit(ev,msg or 'price check dark iron ore','Guildie'..math.random(1,1e6))
+  if answer then emit('CHAT_MSG_GUILD',answer,'Noko Mar') end
+  advance(3);M:PriceCheckFlush()
+ end
+ -- 5 days old: quiet in guild and party, still answered in a whisper.
+ ask('CHAT_MSG_GUILD');assert(#sent==0,'5d-old price answered in guild')
+ ask('CHAT_MSG_PARTY');assert(#sent==0)
+ ask('CHAT_MSG_WHISPER');assert(#sent==1 and sent[1][1]:find('(5d ago)',1,true))
+ -- Fresh scan (20m): answers, even after another player's 5-day-old answer.
+ M.db.market.o.lastSeen=time()-1200
+ ask('CHAT_MSG_GUILD',nil,'VoidMark price: [Dark Iron Ore] 29s 48c (2,442 seen during last scan (5d ago))')
+ assert(#sent==1 and sent[1][1]:find('(20m ago)',1,true),tostring(sent[1] and sent[1][1]))
+ -- Another answer that is itself fresh: we stay quiet (no double answer).
+ ask('CHAT_MSG_GUILD',nil,'VoidMark price: [Dark Iron Ore] 30s (100 seen during last scan (2h ago))');assert(#sent==0)
+ -- 23h old still answers; 25h doesn't.
+ M.db.market.o.lastSeen=time()-23*3600;ask('CHAT_MSG_GUILD');assert(#sent==1)
+ M.db.market.o.lastSeen=time()-25*3600;ask('CHAT_MSG_GUILD');assert(#sent==0)
+ -- Auctionator price seen today answers in guild; 2 days ago doesn't.
+ M.db.market.o=nil
+ M.AuctionatorPrice=function() return 3000,0 end;ask('CHAT_MSG_GUILD','pc |cffffffff|Hitem:11370::::::::|h[Dark Iron Ore]|h|r');assert(#sent==1 and sent[1][1]:find('Auctionator, seen today',1,true))
+ M.AuctionatorPrice=function() return 3000,2 end;ask('CHAT_MSG_GUILD','pc |cffffffff|Hitem:11370::::::::|h[Dark Iron Ore]|h|r');assert(#sent==0)
+ M.PlayerCharacterName,M.PartnerOnline,M.TSMPrice,M.AuctionatorPrice=oldName,oldOnline,oldTSM,oldAP;C_Timer,C_ChatInfo=oldTimer,oldChat
+end)
 check('1.23.37 unnamed scanned items are queued for slow name loading',function()
  VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()
  M.nameWarm=nil;M.sharedIdSet=nil

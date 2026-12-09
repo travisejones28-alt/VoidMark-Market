@@ -1,3 +1,8 @@
+## 1.26.17 - Guild price checks only answer with prices from the last 24 hours
+- In guild, party and raid, Market now stays quiet when its price is more than 24 hours old (it used to answer "29s 48c ... (5d ago)"). Whispers still get an answer, with its age.
+- Auctionator prices count as fresh when Auctionator saw the item today.
+- If another player (e.g. an older Market) answers with a price a day or more old and yours is at least 12 hours newer, yours is posted too, so the guild sees the current price.
+
 ## 1.26.16 - "pc iron bar" gets one answer, for Iron Bar
 - Fix: when someone typed "price check iron bar", Voidmark Bank answered with [Dark Iron Bar] and Voidmark Soulreaver also answered with [Iron Bar]. The bank had Iron Bar saved without a name, so it guessed from part of the name, and because the two read the ask as different items both answered.
 - Characters now compete for what was typed, not for the item they found, so only one answers.

@@ -35,7 +35,8 @@ local PER_ASKER=6   -- asks answered per player per minute
 local MAX_PENDING=15
 local CLAIM_PREFIX='VMMPC'  -- hidden addon messages: price-check claims
 local CLAIM_WAIT=1.2        -- how long to collect other players' claims
-PC.claims=PC.claims or {}
+local STALE=86400           -- guild/party: only answer with a price from the last 24 hours
+PC.claims=PC.claims or {};PC.answeredAt=PC.answeredAt or {}
 if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix,CLAIM_PREFIX) end
 
 local function now() return (GetTime and GetTime()) or time() end
@@ -323,7 +324,8 @@ function M:PriceCheckReply(display,key,name,id,count,lookup)
   if self.AuctionatorPrice then ap,age=self:AuctionatorPrice((type(display)=='string' and display:find('item:',1,true)) and display or id) end
   if ap and (key==nil or self:VariantPrice(key,name,name)~='none') then
    local when=age==nil and 'Auctionator' or (age==0 and 'Auctionator, seen today' or ('Auctionator, seen '..age..' day'..(age==1 and '' or 's')..' ago'))
-   return cap(head..price(ap)..(count>1 and ', ' or '')..when..')'),true,0
+   -- 1.26.17: Auctionator counts days; call it mid-day of the day it was seen.
+   return cap(head..price(ap)..(count>1 and ', ' or '')..when..')'),true,age and (time()-age*86400-43200) or 0
   end
   return cap(PREFIX..' '..display..' no scan data'),false
  end
@@ -347,7 +349,23 @@ local HELP=PREFIX..' type "pc" and an item link or name, e.g. "pc tin ore", "pc 
 function M:NotePriceCheckAnswer(channel,target,msg)
  if type(msg)~='string' or msg:sub(1,#PREFIX)~=PREFIX then return end
  local n=nameKey(msg);if not n then return end
- PC.answered[place(channel,target)..'|'..n]=now()
+ local k=place(channel,target)..'|'..n
+ PC.answered[k]=now()
+ -- 1.26.17: how old the price in that answer is ("(5d ago)", "seen 5 days ago").
+ local l=msg:lower()
+ local num,unit=l:match('%((%d+)([dhm]) ago%)%)?')
+ if not num then num,unit=l:match('seen (%d+) (d)ays? ago') end
+ if not num and l:find('seen today',1,true) then num,unit='0','d' end
+ local secs=num and tonumber(num)*(unit=='d' and 86400 or unit=='h' and 3600 or 60)
+ PC.answeredAt[k]=secs and (time()-secs) or nil
+end
+-- 1.26.17: someone (often an older Market that doesn't send claims) already
+-- answered with a price at least a day old while ours is at least 12 hours newer:
+-- answer anyway so the guild sees the current price ("29s (5d ago)" stood alone).
+function M:PriceCheckAnswerStale(r)
+ if not r.has or r.channel=='WHISPER' or not tonumber(r.at) or r.at<=0 then return false end
+ local theirs=PC.answeredAt[r.key] or (r.alt and PC.answeredAt[r.alt])
+ return theirs~=nil and time()-theirs>=86400 and r.at-theirs>=43200
 end
 -- The pair picks the same responder on both sides without talking: the name that
 -- sorts first ("Voidmark Bank" before "Voidmark Soulreaver"). Only while the
@@ -413,6 +431,12 @@ function M:QueuePriceCheckReply(channel,target,name,text,has,at,exact,answerName
  -- there read as "none on the AH" and every client without data said it.
  if channel~='WHISPER' and not has then
   if PC.last then PC.last.reason='no price in your scans, stayed quiet ('..channel..')' end
+  return
+ end
+ -- 1.26.17: in guild/party a price older than 24 hours stays quiet ("(5d ago)"
+ -- answers misled people). Whispers still get it, with its age.
+ if channel~='WHISPER' and (not tonumber(at) or at<=0 or time()-at>STALE) then
+  if PC.last then PC.last.reason='price older than 24 hours, stayed quiet ('..channel..')' end
   return
  end
  local t=now()
@@ -509,7 +533,7 @@ function M:PriceCheckFlush()
   else
    local other=PC.answered[r.key] or (r.alt and PC.answered[r.alt])
    local send=(C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-   if other and other>=r.asked then
+   if other and other>=r.asked and not self:PriceCheckAnswerStale(r) then
     if PC.last then PC.last.reason='another client answered first' end
    elseif self:PriceCheckOutclaimed(r) then
     if PC.last then PC.last.reason='another player has a fresher scan and answers' end
