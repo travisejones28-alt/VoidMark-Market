@@ -254,7 +254,7 @@ check('1.23.44 other players with Market: freshest scan answers via hidden claim
  end
  -- Our claim goes out on the same channel with our scan time.
  round(nil)
- assert(addon[1] and addon[1][1]=='VMMPC' and addon[1][2]=='C\tbronze bar\t'..scanAt and addon[1][3]=='GUILD',tostring(addon[1] and addon[1][2]))
+ assert(addon[1] and addon[1][1]=='VMMPC' and addon[1][2]=='C\tbronze bar\t'..scanAt..'\t1' and addon[1][3]=='GUILD',tostring(addon[1] and addon[1][2]))
  assert(#sent==1,'nobody else claimed: we answer')
  -- Someone with a fresher scan: we stay quiet.
  round({at=scanAt+120,who='Other Guy'});assert(#sent==0,'fresher claim wins')
@@ -275,6 +275,43 @@ check('1.23.44 other players with Market: freshest scan answers via hidden claim
  emit('CHAT_MSG_ADDON','VMMPC','garbage','GUILD','Other Guy');emit('CHAT_MSG_ADDON','OTHER','C\tbronze bar\t9','GUILD','X')
  assert(not next(PC.claims) or true)
  M.PlayerCharacterName,M.PartnerOnline=oldName,oldOnline;C_Timer,C_ChatInfo=oldTimer,oldChat
+end)
+check('1.26.16 "pc iron bar": a guess (Dark Iron Bar) stays quiet when another client has Iron Bar itself',function()
+ VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()
+ local sent,addon={},{};SendChatMessage=function(t,ch,_,to) sent[#sent+1]={t,ch,to} end
+ local oldTimer,oldChat,oldC,oldG=C_Timer,C_ChatInfo,C_Item,GetItemInfo;C_Timer=nil
+ C_ChatInfo={SendAddonMessage=function(prefix,msg,ch) addon[#addon+1]={prefix,msg,ch} end,RegisterAddonMessagePrefix=function() return true end}
+ C_Item={IsItemDataCachedByID=function() return false end,GetItemNameByID=function() error('uncached') end}
+ GetItemInfo=function() return nil end
+ local PC=M.priceCheck;PC.pending={};PC.answered={};PC.sent={};PC.lastSend=nil;PC.askers={};PC.claims={}
+ local oldName,oldOnline=M.PlayerCharacterName,M.PartnerOnline
+ M.PlayerCharacterName=function() return 'Voidmark Bank' end;M.PartnerOnline=function() return true end;M.db.syncPeer='Voidmark Soulreaver'
+ -- Bank: fresh Dark Iron Bar, Iron Bar saved without a name the game has loaded.
+ M.db.market.d={marketKey='d',itemID=11371,name='Dark Iron Bar',lastSeen=time()-600,latest={floor=28368,quantity=663},observations=1}
+ M.db.market.i={marketKey='i',itemID=3575,name='',lastSeen=time()-7200,latest={floor=447,quantity=7964},observations=1}
+ local _,n,_,exact=M:FindPriceCheckItem('iron bar');assert(n=='Dark Iron Bar' and exact==false,tostring(n))
+ local function ask(claim)
+  sent={};addon={};PC.sent={};PC.claims={};PC.answered={};advance(3);emit('CHAT_MSG_GUILD','price check iron bar','Orc Uroc')
+  if claim then emit('CHAT_MSG_ADDON','VMMPC',claim,'GUILD','Voidmark Soulreaver') end
+  advance(3);M:PriceCheckFlush()
+ end
+ -- Main claims the exact item with an older scan: the bank's fresher guess stays quiet.
+ ask('C\tiron bar\t'..(time()-7200)..'\t1')
+ assert(addon[1] and addon[1][2]:find('^C\tiron bar\t%d+\t0$'),'bank claims by the typed name, as a guess: '..tostring(addon[1] and addon[1][2]))
+ assert(#sent==0,'guess answered over an exact item: '..tostring(sent[1] and sent[1][1]))
+ -- Nobody else knows it: the guess still answers.
+ ask(nil);assert(#sent==1 and sent[1][1]:find('[Dark Iron Bar]',1,true))
+ -- The main's answer seen in chat first also stops the bank (matched by the typed name).
+ sent={};PC.sent={};PC.claims={};PC.answered={};advance(3);emit('CHAT_MSG_GUILD','price check iron bar','Orc Uroc')
+ emit('CHAT_MSG_GUILD','VoidMark price: [Iron Bar] 4s 47c (7,964 seen during last scan (2h ago))','Voidmark Soulreaver')
+ advance(3);M:PriceCheckFlush();assert(#sent==0)
+ -- When the game knows "Iron Bar", the unnamed copy is found exactly.
+ GetItemInfo=function(x) if type(x)=='string' and x:lower()=='iron bar' then return 'Iron Bar','|cffffffff|Hitem:3575::::::::|h[Iron Bar]|h|r' end end
+ local k;k,n,_,exact=M:FindPriceCheckItem('iron bar');assert(k=='i' and n=='Iron Bar' and exact==true,tostring(n))
+ -- Exact vs exact: freshest still wins; old 3-field claims count as exact.
+ ask('C\tiron bar\t'..(time()-60));assert(#sent==0,'older-format fresher exact claim wins')
+ ask('C\tiron bar\t'..(time()-99999)..'\t1');assert(#sent==1 and sent[1][1]:find('[Iron Bar] 4s 47c',1,true),tostring(sent[1] and sent[1][1]))
+ M.PlayerCharacterName,M.PartnerOnline=oldName,oldOnline;C_Timer,C_ChatInfo,C_Item,GetItemInfo=oldTimer,oldChat,oldC,oldG
 end)
 check('1.23.37 unnamed scanned items are queued for slow name loading',function()
  VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;M.jobs={};M:InitializeDatabase();jobs()

@@ -1,3 +1,9 @@
+## 1.26.16 - "pc iron bar" gets one answer, for Iron Bar
+- Fix: when someone typed "price check iron bar", Voidmark Bank answered with [Dark Iron Bar] and Voidmark Soulreaver also answered with [Iron Bar]. The bank had Iron Bar saved without a name, so it guessed from part of the name, and because the two read the ask as different items both answered.
+- Characters now compete for what was typed, not for the item they found, so only one answers.
+- An answer for the item named exactly beats a guess from part of a name or a typo, even if the guess has a fresher scan. A guess still answers when nobody has the exact item.
+- If the game already knows the typed item (e.g. Iron Bar), Market uses it even when its own copy has no name saved, instead of guessing.
+
 ## 1.26.15 - Saved prices load again ("constant table overflow")
 - Fix: with 60,000 stored prices, VoidMarkMarket.lua held more different values than WoW can load from one file (Lua's limit is 262,143), so WoW refused the whole file at login ("Error loading ... VoidMarkMarket.lua: constant table overflow") and Market started empty.
 - Market now saves its big tables (prices, history, ledger...) as text blocks of about 60 KB each, which WoW loads without limit, and turns them back into tables at login. Nothing is dropped or rounded. The Warpath price feed (VoidMarkMarketFeedOut) is saved as before.

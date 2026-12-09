@@ -229,6 +229,23 @@ function M:FindPriceCheckItem(q)
   end
  end
  local hit
+ -- 1.26.16: the game knows the exact name (cached item) but our copy of it has no
+ -- name saved: use that item instead of guessing ("iron bar" -> Dark Iron Bar).
+ if not exact and GetItemInfo then
+  local ok,gname,glink=pcall(GetItemInfo,q)
+  local gid=ok and type(glink)=='string' and itemID(glink)
+  if gid and type(gname)=='string' and gname:lower()==q then
+   for _,e in ipairs(all) do
+    if tonumber(e[3])==gid and not (type(e[4].suffixFloors)=='table' and e[4].suffixFloors[e[2]])
+     and (not exact or (e[4].lastSeen or 0)>(exact[4].lastSeen or 0)) then exact={e[1],gname,gid,e[4]} end
+   end
+   if not exact then
+    for key,m in pairs(self.db.market) do
+     if type(m)=='table' and tonumber(m.itemID)==gid and (not exact or (m.lastSeen or 0)>(exact[4].lastSeen or 0)) then exact={key,gname,gid,m} end
+    end
+   end
+  end
+ end
  if exact then hit=exact
  elseif #partial==1 then hit=partial[1]
  elseif #partial==0 then
@@ -251,7 +268,8 @@ function M:FindPriceCheckItem(q)
   local id=tonumber(hit[3])
   if id and not realName(hit[4].name) and not realName(self.db.itemNames[id]) and not self.persistenceBlocked
    and not (type(hit[4].suffixFloors)=='table' and hit[4].suffixFloors[hit[2]]) then self.db.itemNames[id]=hit[2] end
-  return hit[1],hit[2],hit[3]
+  -- 4th value: the typed name is the item's own name (not a partial/typo guess).
+  return hit[1],hit[2],hit[3],hit[2]:lower()==q
  end
  table.sort(partial,function(a,b) return a[2]<b[2] end)
  local names={}
@@ -389,7 +407,7 @@ function M:HandlePriceCheckInner(event,msg,sender)
  end
  self:SchedulePriceCheckFlush()
 end
-function M:QueuePriceCheckReply(channel,target,name,text,has,at)
+function M:QueuePriceCheckReply(channel,target,name,text,has,at,exact,answerName)
  if not name or not text or #PC.pending>=MAX_PENDING then return end
  -- 1.24.2: in guild/party a client without a price stays quiet. "no scan data"
  -- there read as "none on the AH" and every client without data said it.
@@ -404,22 +422,27 @@ function M:QueuePriceCheckReply(channel,target,name,text,has,at)
  local delay=channel=='WHISPER' and 0 or (has and CLAIM_WAIT+math.random()*0.2 or 2.5+math.random())
  PC.sent[k]=t
  at=tonumber(at) or 0
- PC.pending[#PC.pending+1]={due=t+delay,asked=t,channel=channel,target=target,text=text,key=k,has=has,at=at}
- if channel~='WHISPER' and has then self:SendPriceCheckClaim(channel,name,at) end
+ exact=exact~=false
+ local alt=answerName and answerName~=name and (place(channel,target)..'|'..answerName) or nil
+ PC.pending[#PC.pending+1]={due=t+delay,asked=t,channel=channel,target=target,text=text,key=k,alt=alt,has=has,at=at,exact=exact}
+ if channel~='WHISPER' and has then self:SendPriceCheckClaim(channel,name,at,exact) end
 end
 -- Our name, as other clients see it in a claim (ties go to the name sorting first).
 local function selfKey(self)
  local key=self.SharingNameKey
  return key and self.PlayerCharacterName and key(self:PlayerCharacterName()) or nil
 end
-function M:SendPriceCheckClaim(channel,name,at)
+-- 1.26.16: a 4th field says whether our item is the one asked for by its own name
+-- (1) or a guess from part of a name or a typo (0). Older clients send no 4th
+-- field and are treated as exact.
+function M:SendPriceCheckClaim(channel,name,at,exact)
  local send=C_ChatInfo and C_ChatInfo.SendAddonMessage
  if type(send)~='function' or #name>120 then return end
- pcall(send,CLAIM_PREFIX,'C\t'..name..'\t'..math.floor(at),channel)
+ pcall(send,CLAIM_PREFIX,'C\t'..name..'\t'..math.floor(at)..(exact==false and '\t0' or '\t1'),channel)
 end
 function M:ReceivePriceCheckClaim(prefix,msg,channel,sender)
  if prefix~=CLAIM_PREFIX or secret(msg,channel,sender) or type(msg)~='string' or type(sender)~='string' or #msg>200 then return end
- local name,at=msg:match('^C\t([^\t]+)\t(%d+)$')
+ local name,at,q=msg:match('^C\t([^\t]+)\t(%d+)\t?([01]?)$')
  at=tonumber(at)
  if not name or not at then return end
  local who=self.SharingNameKey and self.SharingNameKey(sender) or sender:lower()
@@ -428,27 +451,32 @@ function M:ReceivePriceCheckClaim(prefix,msg,channel,sender)
  local list=PC.claims[k] or {};PC.claims[k]=list
  local t=now();local keep={}
  for _,c in ipairs(list) do if t-c.t<10 and c.who~=who then keep[#keep+1]=c end end
- keep[#keep+1]={at=at,who=who,t=t};PC.claims[k]=keep
+ keep[#keep+1]={at=at,who=who,t=t,exact=q~='0'};PC.claims[k]=keep
 end
 M:RegisterHandler('CHAT_MSG_ADDON',function(self,_,...) self:ReceivePriceCheckClaim(...) end)
 -- Someone else claimed this ask with a fresher scan (or the same one and a name
 -- that sorts first), or, when we have no price, anyone with a price claimed it.
+-- 1.26.16: an exact-name answer beats a guess, whatever the scan times.
 function M:PriceCheckOutclaimed(r)
  if r.channel=='WHISPER' then return false end
  local me=selfKey(self) or '~'
  for _,c in ipairs(PC.claims[r.key] or {}) do
   if c.t>=r.asked-1 then
-   if not r.has or c.at>r.at or (c.at==r.at and c.who<me) then return true end
+   local mineExact=r.exact~=false
+   if not r.has or (c.exact and not mineExact) then return true end
+   if c.exact==mineExact and (c.at>r.at or (c.at==r.at and c.who<me)) then return true end
   end
  end
  return false
 end
 function M:QueueTypedPriceCheck(q,channel,target,sender,count)
- local key,name,id=self:FindPriceCheckItem(q)
+ local key,name,id,exact=self:FindPriceCheckItem(q)
  if key~=nil then
   local text,has,at=self:PriceCheckReply(displayFor(id,name),key,name,id,count)
-  note('reply queued for "'..q..'" -> '..name..' ('..channel..')',sender)
-  self:QueuePriceCheckReply(channel,target,name:lower(),text,has,at)
+  note('reply queued for "'..q..'" -> '..name..(exact and '' or ' (guess)')..' ('..channel..')',sender)
+  -- 1.26.16: claims are keyed by what was typed, so two clients that read
+  -- "iron bar" as different items still compete for the one answer.
+  self:QueuePriceCheckReply(channel,target,q:lower(),text,has,at,exact,name:lower())
  elseif channel=='WHISPER' then
   -- Only whispers hear "not found": in guild/party another player's Market may know it.
   local close,n=name,id
@@ -479,7 +507,7 @@ function M:PriceCheckFlush()
  for _,r in ipairs(PC.pending) do
   if r.due>t+0.01 then keep[#keep+1]=r
   else
-   local other=PC.answered[r.key]
+   local other=PC.answered[r.key] or (r.alt and PC.answered[r.alt])
    local send=(C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
    if other and other>=r.asked then
     if PC.last then PC.last.reason='another client answered first' end
