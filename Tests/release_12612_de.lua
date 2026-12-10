@@ -39,6 +39,17 @@ check('1.26.12 Disenchant value and Best call use Auctionator prices when Market
   -- No "No price yet" line when Auctionator shows a price.
   prices[1001]=777;local t2=tooltip();M:AppendMarketTooltip(t2,link(1001))
   assert(not t2:text():find('No price yet',1,true),t2:text())
+  -- 1.26.18: same price as Auctionator's line -> no second "Auction" price.
+  M.db.liveSeen[1001]={floor=777,at=time()-60,quantity=822}
+  local t3=tooltip();M:AppendMarketTooltip(t3,link(1001),5)
+  local s=t3:text()
+  assert(not s:find('Auction |cff999999(',1,true),s)
+  assert(s:find('Last scan = |cff999999822 seen 1m ago|r',1,true),s)
+  assert(s:find('Auction x5 = '..M:Coins(777*5),1,true),s)
+  -- Different price (newer synced scan): shown, labelled Last scan.
+  M.db.liveSeen[1001]={floor=700,at=time()-60,quantity=822}
+  local t4=tooltip();M:AppendMarketTooltip(t4,link(1001))
+  assert(t4:text():find('Last scan |cff999999(822 seen 1m ago)|r = '..M:Coins(700),1,true),t4:text())
  end)
  GetItemInfo,C_Item,Auctionator,IsShiftKeyDown=oldInfo,oldItem,oldA,oldShift
  if not ok then error(err,0) end

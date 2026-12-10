@@ -136,10 +136,21 @@ function M:AppendMarketTooltip(tip,link,count)
  -- How many were up when that price was scanned (it may have changed since).
  -- 1.23.43: plain facts, e.g. "Auction (226 seen 20m ago)"; old prices greyed.
  local qty=self:Finite(p.quantity,1,1e9) and self:CountText(p.quantity)..' seen ' or ''
- local name=stale and ('Auction |cff999999('..qty..self:TooltipAgeText(p.at)..' old)|r')
-  or ('Auction |cff999999('..qty..self:TooltipAgeText(p.at)..' ago)|r')
+ local when=self:TooltipAgeText(p.at)..(stale and ' old' or ' ago')
  local r,g,b=1,1,1;if stale then r,g,b=.6,.6,.6 end
- tip:AddDoubleLine(name,self:Coins(p.floor),1,.82,0,r,g,b)
+ -- 1.26.18: Auctionator's own "Auction" line is already on the tooltip. When it
+ -- shows the same price, don't repeat it: just say how many were up and when.
+ -- A different (e.g. newer synced) price is still shown, labelled "Last scan".
+ local ap=self.AuctionatorPrice and self:AuctionatorPrice(link)
+ if ap and state~='suffix' then
+  if ap==p.floor then
+   tip:AddDoubleLine('Last scan','|cff999999'..qty..when..'|r',1,.82,0,.6,.6,.6)
+  else
+   tip:AddDoubleLine('Last scan |cff999999('..qty..when..')|r',self:Coins(p.floor),1,.82,0,r,g,b)
+  end
+ else
+  tip:AddDoubleLine('Auction |cff999999('..qty..when..')|r',self:Coins(p.floor),1,.82,0,r,g,b)
+ end
  if count then tip:AddDoubleLine('Auction x'..count,self:Coins(p.floor*count),1,.82,0,r,g,b) end
  -- Our price is from an earlier day: TSM's (kept fresh by its desktop app) as a second line.
  if state~='suffix' and time()-p.at>=86400 then

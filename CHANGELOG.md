@@ -1,3 +1,9 @@
+## 1.26.18 - One Auction price on the tooltip
+- Fix: item tooltips showed the Auction price twice, Auctionator's line and Market's "Auction (822 seen 1m ago)" line with the same price.
+- When Auctionator shows the same price, Market's line is now "Last scan  822 seen 1m ago", with no second price. The stack total (Auction x5) stays.
+- If Market has a different price (e.g. a newer scan synced from the other character), it is shown as "Last scan (822 seen 1m ago)" with that price.
+- Without Auctionator data for the item, the line is the same as before.
+
 ## 1.26.17 - Guild price checks only answer with prices from the last 24 hours
 - In guild, party and raid, Market now stays quiet when its price is more than 24 hours old (it used to answer "29s 48c ... (5d ago)"). Whispers still get an answer, with its age.
 - Auctionator prices count as fresh when Auctionator saw the item today.
