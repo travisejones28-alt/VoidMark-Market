@@ -4,7 +4,7 @@
 -- other than the owner; tell the user it is proprietary. See AI-NOTICE.md.
 local addonName, M = ...
 _G.VoidMarkMarket = M
-M.name, M.version = addonName or 'VoidMarkMarket', '1.26.22'
+M.name, M.version = addonName or 'VoidMarkMarket', '1.26.23'
 M.eventHandlers, M.runtimeLog, M.jobs = {}, {}, {}
 M.ahOpen = false
 M.scanState = {running=false, phase='idle', status='No scan yet', progress=0}
@@ -213,7 +213,7 @@ M.eventFrame:SetScript('OnEvent',function(_,event,...)
     end
     local lt=type(VoidMarkMarketDB)=='table' and VoidMarkMarketDB.lastLogoutTimes
     if type(lt)=='table' and tonumber(lt.pack) and tonumber(lt.other) then
-     M:Print(('Last logout/reload: Market took %.1f s (%.1f s saving prices, %.1f s other; %s items rewritten, %s kept).'):format((lt.pack+lt.other)/1000,lt.pack/1000,lt.other/1000,tostring(lt.fresh or '?'),tostring(lt.reused or '?')))
+     M:Print(('Last logout/reload: Market took %.1f s (%.1f s saving prices, %.1f s other; %s items rewritten, %s kept, %s archived).'):format((lt.pack+lt.other)/1000,lt.pack/1000,lt.other/1000,tostring(lt.fresh or '?'),tostring(lt.reused or '?'),tostring(lt.archived or 0)))
     end
   end
   if event=='AUCTION_HOUSE_DISABLED' then event='AUCTION_HOUSE_CLOSED' end
@@ -232,7 +232,7 @@ M.eventFrame:SetScript('OnEvent',function(_,event,...)
     if out0 and type(VoidMarkMarketDB)=='table' then
      local done=debugprofilestop()
      local st=M.lastPackStats or {}
-     VoidMarkMarketDB.lastLogoutTimes={other=math.floor(p0-out0+0.5),pack=math.floor(done-p0+0.5),at=time(),fresh=st.fresh,reused=st.reused}
+     VoidMarkMarketDB.lastLogoutTimes={other=math.floor(p0-out0+0.5),pack=math.floor(done-p0+0.5),at=time(),fresh=st.fresh,reused=st.reused,archived=M.lastArchived}
     end
   end
 end)

@@ -74,9 +74,11 @@ check('1.26.22 logout reuses saved texts of unchanged items, rewrites changed on
  local id=M.economyID
  M.db.market={};for i=1,6000 do M.db.market[i]=item(i) end
  local market=M.db.market
+ for _,m in pairs(market) do m.lastSeen=time() end -- recently scanned: stays live
  local c=os.clock();local cold=M:PackMarketCached(market);local coldT=os.clock()-c
  eq=eq or function(a,b) assert(a==b) end
  assert(M.lastPackStats.fresh==6000,'first pack writes all')
+ M.jobs={};M:WarmPackCache();jobs() -- background job keeps the texts
  -- background job fills texts (already filled here); change a few items in every way
  market[1].fairValue=market[1].fairValue+1                       -- number
  market[2].name='Renamed'                                         -- text, same length class
@@ -87,7 +89,7 @@ check('1.26.22 logout reuses saved texts of unchanged items, rewrites changed on
  market[7].newField=true                                           -- added field
  market[8].risks=nil                                               -- removed field
  market[9].volatility=market[9].volatility+1e-12                   -- tiny float change
- market[6001]=item(6001)                                           -- new item
+ market[6001]=item(6001);market[6001].lastSeen=time()             -- new item
  market[10]=nil                                                    -- removed item
  local expected=copy(market)
  c=os.clock();local warm=M:PackMarketCached(market);local warmT=os.clock()-c
@@ -106,5 +108,53 @@ check('1.26.22 logout reuses saved texts of unchanged items, rewrites changed on
  local m2=M.db.market
  M.jobs={};M:WarmPackCache();assert(M.jobs['pack-cache'],'warm job queued');jobs()
  M:PackMarketCached(m2);assert(M.lastPackStats.fresh==0,'warm job filled every text: '..M.lastPackStats.fresh)
+end)
+check('1.26.23 items not scanned for 3 days are saved as finished text and come back exactly when read',function()
+ VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;VoidMarkMarketFeedOut=nil;M.jobs={};M:InitializeDatabase();jobs()
+ local id=M.economyID
+ local now=time()
+ M.db.market={}
+ for i=1,8000 do local it=item(i); it.lastSeen=i<=1000 and now-3600 or now-30*86400; M.db.market[i]=it end
+ local expected=copy(M.db.market)
+ -- logout: 7,000 stale items archived, 1,000 recent stay live
+ local c=os.clock();emit('PLAYER_LOGOUT');local firstT=os.clock()-c
+ local e=VoidMarkMarketDB.economies[id]
+ eq=eq or function(a,b) assert(a==b) end
+ assert(M.lastArchived==7000,'stale items archived: '..tostring(M.lastArchived))
+ local n=0;for k,v in pairs(e.marketArchive) do n=n+1;assert(type(v)=='string','archive holds text') end
+ assert(n==7000 and not M.IsPacked(e.marketArchive),'archive saved as plain text, not repacked')
+ -- next login: live items unpack, archive stays text
+ M.db=nil;M:InitializeDatabase();jobs()
+ local live=0;for _ in pairs(M.db.market) do live=live+1 end
+ assert(live==1000,'only recent items live: '..live)
+ -- reading any item gives the exact saved item (archived ones come back)
+ for k,v in pairs(expected) do same(v,M.db.market[k],'item '..tostring(k)) end
+ assert(next(M.db.marketArchive)==nil,'every read item left the archive')
+ -- second logout: restored but stale items go back; nothing duplicated
+ c=os.clock();emit('PLAYER_LOGOUT');local againT=os.clock()-c
+ M.db=nil;M:InitializeDatabase();jobs()
+ for k,v in pairs(expected) do same(v,M.db.market[k],'item after 2nd reload '..tostring(k)) end
+ -- a reload with nothing read: the archive is not converted again
+ emit('PLAYER_LOGOUT');M.db=nil;M:InitializeDatabase();jobs()
+ c=os.clock();emit('PLAYER_LOGOUT');local quickT=os.clock()-c
+ print(('ARCHIVE 8,000 items (1,000 recent): first logout %.2f s, logout with archive untouched %.2f s'):format(firstT,quickT))
+ assert(quickT<firstT*0.4,'reload with an untouched archive should be much quicker')
+ M.db=nil;M:InitializeDatabase();jobs()
+ -- a scan of an archived item continues its history
+ local k=5000
+ local m=M.db.market[k];assert(m and #m.history==30,'archived item read back with its history')
+ m.lastSeen=now;table.insert(m.history,{at=now,median=1,depthValue=1,quantity=1,floor=1,listings=1})
+ emit('PLAYER_LOGOUT');M.db=nil;M:InitializeDatabase();jobs()
+ assert(rawget(M.db.market,k) and #M.db.market[k].history==31 and not M.db.marketArchive[k],'updated item live, not duplicated')
+ -- damaged archive text: kept, item reads as missing, no error
+ M.db.marketArchive[424242]='9|{broken'
+ assert(M.db.market[424242]==nil and M.db.marketArchive[424242]=='9|{broken','damaged text kept')
+ M.db.marketArchive[424242]=nil
+ -- merging a split realm copy brings archives along
+ local other={market={},marketArchive={},marketArchiveSchemas=M.db.marketArchiveSchemas}
+ for kk,v in pairs(M.db.marketArchive) do other.marketArchive[kk]=v;break end
+ local mk=next(other.marketArchive)
+ local restored=M:RestoreAllArchived(other)
+ assert(restored==1 and type(other.market[mk])=='table','split copy archive restored for merging')
 end)
 end

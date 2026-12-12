@@ -178,7 +178,7 @@ PASS 1.9.6 Bank sync header updates on every view without a full redraw
 PASS 1.9.6 Unanswered probes retry within a minute and an offline notice waits only 1m
 PASS 1.9.12 scans get a larger frame budget only while scanning at the AH, out of combat
 PASS 1.9.12 player identity is read once per scan, missing items are requested, timing is reported
-BENCH scan: 64 frames (1.1s at 60fps, 2.1s at 30fps), worst frame 12.1ms, cpu 0.61s | after:share-scan=14 done=1 model=39 processing=10
+BENCH scan: 65 frames (1.1s at 60fps, 2.2s at 30fps), worst frame 12.6ms, cpu 0.61s | after:share-scan=15 done=1 model=40 processing=9
 PASS BENCH full scan frames (25k auctions, 5k items, 8k stored)
 PASS 1.9.13 history stores only the fields it needs; latest keeps the full snapshot
 PASS 1.9.13 history saved by older versions is shrunk once at login without losing prices
@@ -362,13 +362,15 @@ PASS 1.26.12 Disenchant value and Best call use Auctionator prices when Market h
 PASS 1.26.14 A full price store no longer throws away new items from a scan
 PASS 1.26.15 A price store past Lua's 262,143-value limit saves and loads again
 PASS 1.26.15 A saved block that cannot be read is kept, not lost
-TIME save old 6.82 s / new 4.50 s; load old 1.44 s
+TIME save old 6.87 s / new 4.64 s; load old 1.48 s
 SIZE 20,000 items x 30 scans: old 92.3 MB -> new 35.1 MB (38%)
-LOAD 20,000 items x 30 scans: 1.39 s
+LOAD 20,000 items x 30 scans: 1.52 s
 PASS 1.26.19 price store saved as rows: same data, much smaller, loads fast
 PASS 1.26.19 logout packs the market as rows and the next login reads it back
-CACHE 6,000 items: first save 1.91 s, next save 0.42 s (10 rewritten, 5990 kept)
+CACHE 6,000 items: first save 1.22 s, next save 0.35 s (10 rewritten, 5990 kept)
 PASS 1.26.22 logout reuses saved texts of unchanged items, rewrites changed ones exactly
+ARCHIVE 8,000 items (1,000 recent): first logout 1.77 s, logout with archive untouched 0.24 s
+PASS 1.26.23 items not scanned for 3 days are saved as finished text and come back exactly when read
 PASS 1.23.39 mail subject fills from attachments, never overwrites typed text
 PASS Help lists every /vmm command and opens from /vmm help and Settings
-ALL 366 TESTS PASSED
+ALL 367 TESTS PASSED

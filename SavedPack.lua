@@ -167,6 +167,17 @@ local function rowValue(e,K,out,seen)
  out[#out+1]='}'
 end
 
+function M.ExpandRow(e,K)
+ if type(e)=='table' and type(e.__r)=='table' then
+  local r=e.__r;e.__r=nil
+  for j=1,#K do local x=r[j]; if x~=nil then e[K[j]]=x end end
+  local h=e.history
+  if type(h)=='table' and h[1]=='H2' then e.history=histUnflat(h)
+  elseif type(h)=='string' and h:sub(1,2)=='H1' then e.history=histParse(h) end
+ end
+ return e
+end
+
 -- One table -> {__vmmPacked=1, "return {...}", "return {...}", ...}
 -- A block is closed after ~PACK_BUCKET_PIECES pieces (about 60 KB of text).
 -- rows=true: items saved as rows (see above).
@@ -202,15 +213,7 @@ function M.UnpackTable(t)
   if K~=nil then
    part.__K=nil
    if type(K)~='table' then error('saved block '..i..' has a bad field list') end
-   for _,e in pairs(part) do
-    if type(e)=='table' and type(e.__r)=='table' then
-     local r=e.__r;e.__r=nil
-     for j=1,#K do local x=r[j]; if x~=nil then e[K[j]]=x end end
-     local h=e.history
-     if type(h)=='table' and h[1]=='H2' then e.history=histUnflat(h)
-     elseif type(h)=='string' and h:sub(1,2)=='H1' then e.history=histParse(h) end
-    end
-   end
+   for _,e in pairs(part) do M.ExpandRow(e,K) end
   end
   for k,v in pairs(part) do out[k]=v end
  end
@@ -263,13 +266,19 @@ fp=function(v,h)
  return h
 end
 M.PackFingerprint=function(v) return fp(v,1) end
-local function itemText(v,K)
- local h=fp(v,1)
+-- keep=false (logout): an item with no kept text is just written, no
+-- fingerprint - the session ends anyway.
+local function itemText(v,K,keep)
  local text=cacheText[v]
- if text and cacheHash[v]==h then return text,false end
+ local h
+ if text or keep then
+  h=fp(v,1)
+  if text and cacheHash[v]==h then return text,false end
+ end
  local o={}
  if type(v)=='table' and v.__r==nil then rowValue(v,K,o,{}) else value(v,o,{}) end
- text=concat(o);cacheText[v]=text;cacheHash[v]=h
+ text=concat(o)
+ if keep then cacheText[v]=text;cacheHash[v]=h end
  return text,true
 end
 M.PACK_BLOCK_BYTES=60000
@@ -287,7 +296,7 @@ function M:PackMarketCached(t)
  local packed={[TAG]=1};local out,bytes={head},#head
  local fresh,reused=0,0
  for k,v in pairs(t) do
-  local text,new=itemText(v,K)
+  local text,new=itemText(v,K,false)
   if new then fresh=fresh+1 else reused=reused+1 end
   local kt=key(k)
   out[#out+1]=kt;out[#out+1]='=';out[#out+1]=text;out[#out+1]=','
@@ -315,13 +324,99 @@ function M:WarmPackCache()
    local k,v=next(t,cursor)
    if k==nil then return true end
    cursor=k
-   if type(v)=='table' then itemText(v,K) end
+   if type(v)=='table' then itemText(v,K,true) end
    if debugprofilestop()-start>=self.budget then return false end
   end
   return false
  end)
 end
 M.lowJobs['pack-cache']=true
+
+-- 1.26.23: items not seen in a scan for ARCHIVE_DAYS move to marketArchive
+-- as finished text ("<schema id>|<row>"). WoW writes text itself, quickly, so
+-- a reload only converts recently scanned items (the slow part: 10+ s for
+-- 47,000 items). Nothing is dropped: reading an archived key from
+-- db.market (a scan, tooltip, price check, sync) brings it back exactly, and
+-- loops over db.market see the items scanned in the last ARCHIVE_DAYS.
+M.ARCHIVE_DAYS=3
+M.PACK_KEEP.marketArchive=true
+M.PACK_KEEP.marketArchiveSchemas=true
+local function schemaID(holder,K)
+ holder.marketArchiveSchemas=type(holder.marketArchiveSchemas)=='table' and holder.marketArchiveSchemas or {}
+ local list=holder.marketArchiveSchemas
+ local sig=concat(K,',')
+ for i,k in ipairs(list) do if concat(k,',')==sig then return i end end
+ list[#list+1]=K
+ return #list
+end
+function M:DecodeArchived(holder,text)
+ if type(text)~='string' then return nil end
+ local id,row=text:match('^(%d+)|(.*)$')
+ local K=id and type(holder.marketArchiveSchemas)=='table' and holder.marketArchiveSchemas[tonumber(id)]
+ if not K then error('archived item has an unknown field list') end
+ local f,err=loadstring('return '..row,'VoidMarkMarket archived item')
+ if not f then error(err) end
+ if setfenv then setfenv(f,{}) end
+ return M.ExpandRow(f(),K)
+end
+-- db.market reads fall back to the archive (and bring the item back).
+function M:AttachArchive(holder)
+ if type(holder)~='table' or type(holder.market)~='table' then return end
+ if type(holder.marketArchive)~='table' then return end
+ local market=holder.market
+ local mt=getmetatable(market)
+ if mt and mt.vmmArchive then return end
+ setmetatable(market,{vmmArchive=true,__index=function(t,k)
+  local arc=holder.marketArchive
+  local text=type(arc)=='table' and arc[k]
+  if not text then return nil end
+  local ok,item=pcall(M.DecodeArchived,M,holder,text)
+  if not ok or type(item)~='table' then
+   if M.Log then M:Log('ARCHIVE',tostring(item)) end
+   return nil -- text stays in the archive, nothing lost
+  end
+  arc[k]=nil;rawset(t,k,item)
+  return item
+ end})
+end
+-- Bring every archived item back (rare: merging split realm data).
+function M:RestoreAllArchived(holder)
+ if type(holder)~='table' or type(holder.marketArchive)~='table' then return 0 end
+ holder.market=type(holder.market)=='table' and holder.market or {}
+ local n=0
+ for k,text in pairs(holder.marketArchive) do
+  if rawget(holder.market,k)==nil then
+   local ok,item=pcall(M.DecodeArchived,M,holder,text)
+   if ok and type(item)=='table' then rawset(holder.market,k,item);holder.marketArchive[k]=nil;n=n+1 end
+  else
+   holder.marketArchive[k]=nil -- the live copy is newer
+  end
+ end
+ return n
+end
+-- At logout: stale items become text. Returns how many moved.
+function M:ArchiveStale(holder,now)
+ if type(holder)~='table' or type(holder.market)~='table' or self.IsPacked(holder.market) then return 0 end
+ now=now or time()
+ local cutoff=now-self.ARCHIVE_DAYS*86400
+ local market=holder.market
+ local moving={}
+ for k,v in pairs(market) do
+  if type(v)=='table' and v.__r==nil and (tonumber(v.lastSeen) or 0)<cutoff then moving[#moving+1]=k end
+ end
+ if #moving==0 then return 0 end
+ holder.marketArchive=type(holder.marketArchive)=='table' and holder.marketArchive or {}
+ local K=self.packSchemaFor==market and self.packSchema or schema(market)
+ local id=schemaID(holder,K)
+ local arc=holder.marketArchive
+ for _,k in ipairs(moving) do
+  local v=rawget(market,k)
+  local o={};rowValue(v,K,o,{})
+  arc[k]=id..'|'..concat(o)
+  rawset(market,k,nil)
+ end
+ return #moving
+end
 
 -- Pack/unpack every table field of a holder (an economy, TaliaaTradeBetaDB).
 local function packFields(holder)
@@ -372,7 +467,17 @@ end
 function M:PackSavedData()
  local root=VoidMarkMarketDB
  if self.persistenceBlocked or type(root)~='table' then return end
- for _,e in pairs(type(root.economies)=='table' and root.economies or {}) do packFields(e) end
+ local archived=0
+ for _,e in pairs(type(root.economies)=='table' and root.economies or {}) do
+  local ok,n=pcall(M.ArchiveStale,M,e)
+  if ok then archived=archived+(n or 0) elseif M.Log then M:Log('ARCHIVE',tostring(n)) end
+  -- A huge archive would pass Lua's 262,143-value limit as plain text: pack it.
+  local count=0;for _ in pairs(type(e.marketArchive)=='table' and e.marketArchive or {}) do count=count+1 end
+  M.PACK_KEEP.marketArchive=count<=100000
+  packFields(e)
+ end
+ M.PACK_KEEP.marketArchive=true
+ self.lastArchived=archived
  if type(TaliaaTradeBetaDB)=='table' then packFields(TaliaaTradeBetaDB) end
  self.packedForSave=true
 end

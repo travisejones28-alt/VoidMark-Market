@@ -121,6 +121,7 @@ function M:InitializeDatabase()
     if type(db[k])~='table' then db[k]={} end
   end
   db.scanSequence=tonumber(db.scanSequence) or 0; db.ledgerSequence=tonumber(db.ledgerSequence) or 0
+  if self.AttachArchive then self:AttachArchive(db) end -- 1.26.23: archived items come back when read
   -- Keep the legacy global declared in the TOC. User imports it once as documented.
   -- Adopt existing records by reference, without deleting/rewriting the old root.
   if type(TaliaaTradeBetaDB)=='table' and not root.legacyImported then
@@ -300,6 +301,8 @@ function M:MergeSplitEconomies(root,canonID)
 end
 
 function M:MergeEconomyInto(db,other,realm)
+  -- 1.26.23: compare full data - archived items of both sides come back first.
+  if self.RestoreAllArchived then self:RestoreAllArchived(db);self:RestoreAllArchived(other) end
   local function tbl(t,k) if type(t[k])~='table' then t[k]={} end return t[k] end
   -- Prices: newest reading wins.
   for name,field in pairs(NEWEST) do

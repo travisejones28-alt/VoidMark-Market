@@ -1,3 +1,11 @@
+## 1.26.23 - Items not scanned for 3 days are archived (fast reload)
+- Fix: /reload still took 10-12 s: every logout Market converted all ~47,000 stored items to text.
+- Items not seen in a scan for 3 days now move to an archive saved as finished text, which WoW writes by itself in no time. Only recently scanned items are converted at logout.
+- Nothing is deleted or changed. Reading an archived item (a scan sees it again, a tooltip, price check, sniper, bank sync) brings it back exactly, history included, and its history continues.
+- Market's lists (Scanning, search, deals) show items scanned in the last 3 days; older ones reappear as soon as they're seen or looked up.
+- The first logout after updating still converts everything once (it builds the archive); reloads after that are quick.
+- Login message also says how many items were archived.
+
 ## 1.26.22 - Reload no longer rewrites the whole price store
 - Fix: /reload took about 9 s with Market on (1.5 s without). Every logout Market turned all of its stored prices into text again.
 - Each item's saved text is now kept, and at logout only items that changed since (new scan, sale, sync) are written again. A fingerprint of every number, text and field decides what changed, so nothing stale is ever saved.
