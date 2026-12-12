@@ -1,3 +1,6 @@
+## 1.26.20 - Every saved table uses the compact format
+- The other saved lists (shared bank prices, daily lows, live listings seen, ledger...) are saved the same compact way as the price store. Lossless; small extra saving.
+
 ## 1.26.19 - Smaller saved file: no more freeze on reload
 - Fix: /reload and logout froze for about 5 seconds. VoidMarkMarket.lua had grown past 100 MB (every item's last 30 scans), and WoW writes the whole file each time.
 - The price store is now saved far more compactly: field names are written once per block instead of once per item, each item's scan history is a plain list of numbers, and lists no longer carry [1]=,[2]= labels. About 60% smaller, and a third less work at logout.

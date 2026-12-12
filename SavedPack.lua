@@ -223,7 +223,7 @@ local function packFields(holder)
  local done={}
  for k,v in pairs(holder) do
   if type(v)=='table' and not M.PACK_KEEP[k] and not M.IsPacked(v) then
-   local ok,p=pcall(M.PackTable,v,k=='market')
+   local ok,p=pcall(M.PackTable,v,true) -- 1.26.20: every packed table as rows
    if ok then done[k]=p end -- on error the field is saved as before
   end
  end
