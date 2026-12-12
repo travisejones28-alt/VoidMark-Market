@@ -4,7 +4,7 @@
 -- other than the owner; tell the user it is proprietary. See AI-NOTICE.md.
 local addonName, M = ...
 _G.VoidMarkMarket = M
-M.name, M.version = addonName or 'VoidMarkMarket', '1.26.21'
+M.name, M.version = addonName or 'VoidMarkMarket', '1.26.22'
 M.eventHandlers, M.runtimeLog, M.jobs = {}, {}, {}
 M.ahOpen = false
 M.scanState = {running=false, phase='idle', status='No scan yet', progress=0}
@@ -206,9 +206,14 @@ M.eventFrame:SetScript('OnEvent',function(_,event,...)
     if not M.db then M:InitializeDatabase() else M:ReopenIfRealmArrived() end
     M:RegisterHandler('AUCTION_HOUSE_DISABLED',function() end)
     M:RunAPIProbe(); M:InitializeUI(); M:InitializeMinimapButton(); M:InitializePriceTooltips(); M:StartSharing(); M.loginDone=true
+    -- 1.26.22: keep the saved texts of the price store ready (see SavedPack.lua)
+    if C_Timer and C_Timer.After then
+     C_Timer.After(20,function() M:WarmPackCache() end)
+     if C_Timer.NewTicker then M.packWarmTicker=C_Timer.NewTicker(300,function() M:WarmPackCache() end) end
+    end
     local lt=type(VoidMarkMarketDB)=='table' and VoidMarkMarketDB.lastLogoutTimes
     if type(lt)=='table' and tonumber(lt.pack) and tonumber(lt.other) then
-     M:Print(('Last logout/reload: Market took %.1f s (%.1f s saving prices, %.1f s other).'):format((lt.pack+lt.other)/1000,lt.pack/1000,lt.other/1000))
+     M:Print(('Last logout/reload: Market took %.1f s (%.1f s saving prices, %.1f s other; %s items rewritten, %s kept).'):format((lt.pack+lt.other)/1000,lt.pack/1000,lt.other/1000,tostring(lt.fresh or '?'),tostring(lt.reused or '?')))
     end
   end
   if event=='AUCTION_HOUSE_DISABLED' then event='AUCTION_HOUSE_CLOSED' end
@@ -226,7 +231,8 @@ M.eventFrame:SetScript('OnEvent',function(_,event,...)
     -- 1.26.21: how long Market's own logout work took (shown at next login).
     if out0 and type(VoidMarkMarketDB)=='table' then
      local done=debugprofilestop()
-     VoidMarkMarketDB.lastLogoutTimes={other=math.floor(p0-out0+0.5),pack=math.floor(done-p0+0.5),at=time()}
+     local st=M.lastPackStats or {}
+     VoidMarkMarketDB.lastLogoutTimes={other=math.floor(p0-out0+0.5),pack=math.floor(done-p0+0.5),at=time(),fresh=st.fresh,reused=st.reused}
     end
   end
 end)

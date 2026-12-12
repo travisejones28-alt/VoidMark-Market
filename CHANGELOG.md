@@ -1,3 +1,10 @@
+## 1.26.22 - Reload no longer rewrites the whole price store
+- Fix: /reload took about 9 s with Market on (1.5 s without). Every logout Market turned all of its stored prices into text again.
+- Each item's saved text is now kept, and at logout only items that changed since (new scan, sale, sync) are written again. A fingerprint of every number, text and field decides what changed, so nothing stale is ever saved.
+- A low-priority background job prepares the texts during play (starts 20 s after login, refreshes every 5 minutes), so even the first reload is quick.
+- The login message now also says how many items were rewritten and how many were kept.
+- Uses some extra memory (about the size of the saved file) while playing.
+
 ## 1.26.21 - Reload timing
 - At login Market prints how long its own work took at the last logout/reload ("Market took 1.2 s (1.0 s saving prices, 0.2 s other)"), to find what freezes /reload.
 

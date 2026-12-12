@@ -217,13 +217,121 @@ function M.UnpackTable(t)
  return out
 end
 
+-- 1.26.22: the price store is the slow part of every logout/reload (Market
+-- went from 1.5 s to 9 s). Each item's saved text is kept between saves, and
+-- a fingerprint of the item - every number exactly, every text, every field,
+-- nested tables included - says whether it changed. At logout only changed
+-- items are written again. A background job (lowest priority) fills the
+-- texts during play, so the first reload is quick too.
+local cacheText=setmetatable({},{__mode='k'})   -- item table -> saved text
+local cacheHash=setmetatable({},{__mode='k'})   -- item table -> fingerprint
+local strIDs,strNext={},0                        -- each distinct text -> number
+local P=4294967291
+local function sid(s) local id=strIDs[s]; if not id then strNext=strNext+1;id=strNext;strIDs[s]=id end; return id end
+local fp
+-- one value (key or field) folded into h; tables recurse
+local function fpTable(v,h)
+ h=(h*31+19)%P
+ for k,x in pairs(v) do
+  local kt,xt=type(k),type(x)
+  if xt=='number' or xt=='string' or xt=='boolean' or xt=='table' then
+   if kt=='string' then h=(h*37+(strIDs[k] or sid(k)))%P else h=fp(k,h) end
+   if xt=='number' then
+    if x==x and x~=huge and x~=-huge then
+     local i=floor(x); h=(h*31+i%P+3)%P
+     if x~=i then local fr=x-i; h=(h*31+floor(fr*4294967296)%P)%P; h=(h*31+floor(fr*1e15)%P)%P end
+    else h=fp(x,h) end
+   elseif xt=='string' then h=(h*37+(strIDs[x] or sid(x)))%P
+   elseif xt=='table' then h=fpTable(x,h)
+   else h=(h*31+(x and 5 or 9))%P end
+  end
+ end
+ return (h*31+23)%P
+end
+fp=function(v,h)
+ local t=type(v)
+ if t=='number' then
+  if v~=v then return (h*31+7)%P end
+  if v==huge then return (h*31+11)%P elseif v==-huge then return (h*31+13)%P end
+  local i=floor(v); h=(h*31+i%P+3)%P
+  if v~=i then local fr=v-i; h=(h*31+floor(fr*4294967296)%P)%P; h=(h*31+floor(fr*1e15)%P)%P end
+  return h
+ elseif t=='string' then return (h*37+sid(v))%P
+ elseif t=='boolean' then return (h*31+(v and 5 or 9))%P
+ elseif t=='table' then return fpTable(v,h)
+ end
+ return h
+end
+M.PackFingerprint=function(v) return fp(v,1) end
+local function itemText(v,K)
+ local h=fp(v,1)
+ local text=cacheText[v]
+ if text and cacheHash[v]==h then return text,false end
+ local o={}
+ if type(v)=='table' and v.__r==nil then rowValue(v,K,o,{}) else value(v,o,{}) end
+ text=concat(o);cacheText[v]=text;cacheHash[v]=h
+ return text,true
+end
+M.PACK_BLOCK_BYTES=60000
+-- Same blocks as PackTable(t,true), built from the kept texts.
+function M:PackMarketCached(t)
+ if type(t)~='table' or t[TAG] or next(t)==nil then return t end
+ local K=self.packSchema
+ if not K or self.packSchemaFor~=t then K=schema(t);self.packSchema,self.packSchemaFor=K,t;self.packSchemaID=(self.packSchemaID or 0)+1 end
+ if self.packCacheSchema~=self.packSchemaID then
+  -- texts made with another field list can't be reused
+  for k in pairs(cacheText) do cacheText[k]=nil end
+  self.packCacheSchema=self.packSchemaID
+ end
+ local o={};value(K,o,{});local head='return {__K='..concat(o)..','
+ local packed={[TAG]=1};local out,bytes={head},#head
+ local fresh,reused=0,0
+ for k,v in pairs(t) do
+  local text,new=itemText(v,K)
+  if new then fresh=fresh+1 else reused=reused+1 end
+  local kt=key(k)
+  out[#out+1]=kt;out[#out+1]='=';out[#out+1]=text;out[#out+1]=','
+  bytes=bytes+#kt+#text+2
+  if bytes>=self.PACK_BLOCK_BYTES or #out>=self.PACK_BUCKET_PIECES then
+   out[#out+1]='}';packed[#packed+1]=concat(out);out={head};bytes=#head
+  end
+ end
+ if #out>1 then out[#out+1]='}';packed[#packed+1]=concat(out) end
+ self.lastPackStats={fresh=fresh,reused=reused}
+ return packed
+end
+-- Background: fill/refresh kept texts a few at a time (lowest job priority).
+function M:WarmPackCache()
+ if self.persistenceBlocked or not self.db or type(self.db.market)~='table' or self.jobs['pack-cache'] then return end
+ if M.IsPacked(self.db.market) then return end
+ local t=self.db.market
+ local K=self.packSchema
+ if not K or self.packSchemaFor~=t then K=schema(t);self.packSchema,self.packSchemaFor=K,t;self.packSchemaID=(self.packSchemaID or 0)+1 end
+ if self.packCacheSchema~=self.packSchemaID then for k in pairs(cacheText) do cacheText[k]=nil end;self.packCacheSchema=self.packSchemaID end
+ local cursor
+ self:AddJob('pack-cache',function(start)
+  if self.db.market~=t then return true end
+  for _=1,2000 do
+   local k,v=next(t,cursor)
+   if k==nil then return true end
+   cursor=k
+   if type(v)=='table' then itemText(v,K) end
+   if debugprofilestop()-start>=self.budget then return false end
+  end
+  return false
+ end)
+end
+M.lowJobs['pack-cache']=true
+
 -- Pack/unpack every table field of a holder (an economy, TaliaaTradeBetaDB).
 local function packFields(holder)
  if type(holder)~='table' then return end
  local done={}
  for k,v in pairs(holder) do
   if type(v)=='table' and not M.PACK_KEEP[k] and not M.IsPacked(v) then
-   local ok,p=pcall(M.PackTable,v,true) -- 1.26.20: every packed table as rows
+   local ok,p
+   if k=='market' and holder==(M.db and M.db) then ok,p=pcall(M.PackMarketCached,M,v)
+   else ok,p=pcall(M.PackTable,v,true) end -- 1.26.20: every packed table as rows
    if ok then done[k]=p end -- on error the field is saved as before
   end
  end

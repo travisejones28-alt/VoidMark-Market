@@ -69,4 +69,42 @@ check('1.26.19 logout packs the market as rows and the next login reads it back'
  same(expected,VoidMarkMarketDB.economies[id].market,'market after reload')
  assert(M.db.market[7].history[30].median==expected[7].history[30].median)
 end)
+check('1.26.22 logout reuses saved texts of unchanged items, rewrites changed ones exactly',function()
+ VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;VoidMarkMarketFeedOut=nil;M.jobs={};M:InitializeDatabase();jobs()
+ local id=M.economyID
+ M.db.market={};for i=1,6000 do M.db.market[i]=item(i) end
+ local market=M.db.market
+ local c=os.clock();local cold=M:PackMarketCached(market);local coldT=os.clock()-c
+ eq=eq or function(a,b) assert(a==b) end
+ assert(M.lastPackStats.fresh==6000,'first pack writes all')
+ -- background job fills texts (already filled here); change a few items in every way
+ market[1].fairValue=market[1].fairValue+1                       -- number
+ market[2].name='Renamed'                                         -- text, same length class
+ market[3].itemLink=market[3].itemLink:gsub(':60:',':59:')        -- text, same length
+ table.insert(market[4].history,{at=1767000000,median=5,depthValue=5,quantity=1,floor=5,listings=1}) -- history append
+ market[5].history[10].median=market[5].history[10].median+0.25  -- history edit in place
+ market[6].latest.floor=market[6].latest.floor+1                   -- nested table
+ market[7].newField=true                                           -- added field
+ market[8].risks=nil                                               -- removed field
+ market[9].volatility=market[9].volatility+1e-12                   -- tiny float change
+ market[6001]=item(6001)                                           -- new item
+ market[10]=nil                                                    -- removed item
+ local expected=copy(market)
+ c=os.clock();local warm=M:PackMarketCached(market);local warmT=os.clock()-c
+ print(('CACHE 6,000 items: first save %.2f s, next save %.2f s (%d rewritten, %d kept)'):format(coldT,warmT,M.lastPackStats.fresh,M.lastPackStats.reused))
+ assert(M.lastPackStats.fresh==10,'only changed/new items rewritten: '..M.lastPackStats.fresh)
+ assert(warmT<coldT*0.5,'kept texts should make the save much faster')
+ for _,b in ipairs(warm) do assert(#b<200000,'blocks stay small') end
+ same(expected,M.UnpackTable(warm),'cached save reads back exactly')
+ -- the real logout path uses it, and the next login reads everything back
+ local exp2=copy(market)
+ emit('PLAYER_LOGOUT')
+ assert(VoidMarkMarketDB.lastLogoutTimes and VoidMarkMarketDB.lastLogoutTimes.reused>=5990,'logout reused kept texts')
+ M.db=nil;M:InitializeDatabase();jobs()
+ same(exp2,VoidMarkMarketDB.economies[id].market,'market after reload')
+ -- background job fills texts in slices
+ local m2=M.db.market
+ M.jobs={};M:WarmPackCache();assert(M.jobs['pack-cache'],'warm job queued');jobs()
+ M:PackMarketCached(m2);assert(M.lastPackStats.fresh==0,'warm job filled every text: '..M.lastPackStats.fresh)
+end)
 end
