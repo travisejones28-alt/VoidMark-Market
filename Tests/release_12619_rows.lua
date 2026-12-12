@@ -1,0 +1,72 @@
+return function(M,check,jobs,advance,emit)
+-- 1.26.19: the price store is saved as rows + one-line history. Same data
+-- back, far smaller file (the 100+ MB file froze every reload).
+local function same(a,b,path)
+ path=path or 'root'
+ if type(a)~=type(b) then error(path..': '..type(a)..' vs '..type(b)) end
+ if type(a)~='table' then
+  if a~=b and not (a~=a and b~=b) then error(path..': '..tostring(a)..' vs '..tostring(b)) end
+  return
+ end
+ for k,v in pairs(a) do same(v,b[k],path..'.'..tostring(k)) end
+ for k in pairs(b) do if a[k]==nil then error(path..'.'..tostring(k)..' extra') end end
+end
+local function copy(v) if type(v)~='table' then return v end local o={} for k,x in pairs(v) do o[k]=copy(x) end return o end
+-- an item shaped like a real Market item after 30 Auctionator scans
+local function item(i)
+ local h={}
+ for j=1,30 do h[j]={at=1765000000+j*3600*7+i,median=1000+i*13+j,depthValue=990+i*13+j*0.5,quantity=(i+j)%80+1,floor=950+i*12,listings=(i*j)%40+1} end
+ return {itemID=i,marketKey=i,name='Item '..i,quality=2,level=40+i%20,texture=133000+i,vendorPrice=i*3,
+  itemLink='|cff1eff00|Hitem:'..i..'::::::::60:::::|h[Item '..i..']|h|r',itemLevel=0,battlePetSpeciesID=0,
+  firstSeen=1765000000,lastSeen=1765700000+i,history=h,totalObservations=45,observations=30,
+  latest={at=1765700000+i,median=1100+i,depthValue=1090.25+i,quantity=i%80+1,floor=1000+i,listings=i%40+1,q25=1010+i,q75=1200+i,
+   ceiling=1500+i,cheapQuantity=4,cheapCost=4000+i,floorQuantity=2,meaningfulFloor=1001+i,spreadRatio=1.21+i/1e5,scanID=77},
+  fairValue=1080+i,historicalFair=1070+i,historyWeight=0.55,freshLaunchWeight=0.45,volatility=0.0731+i/1e6,
+  confidenceScore=88,confidence='High',historySpan=600000,developingMarket=false,activityScore=61,activity='Active',
+  supplyChange=3,supplyChangePct=0.0412+i/1e7,medianMovePct=-0.012+i/1e8,floorMovePct=0.004,priceAdvantage=0.12+i/1e6,
+  estimatedNetUnit=40+i%9,estimatedNetPct=0.0391+i/1e7,estimatedCheapNet=120,estimatedCheapROI=0.07,opportunityScore=12,
+  modelReason='Current depth = 45% lower quartile + 55% median; historical weight 55% (30 recent samples, 166 hours)',
+  risks={'thin'},reasons={'below fair'},depth={[1]=4,[2]=9},recordedSaleSamples=0,minBuyObservations=3,absoluteProfitGate=10000,vendorArbitrage=false}
+end
+check('1.26.19 price store saved as rows: same data, much smaller, loads fast',function()
+ local market={}
+ for i=1,20000 do market[i]=item(i) end
+ market[999999]={itemID=999999,history={{at=5,median=1,odd='kept'}},weird={[1]='x'},[true]='t'} -- odd history stays a table
+ market[888888]={itemID=888888,history={}}
+ market[777777]='not a table'
+ local expected=copy(market)
+ local c1,c2=copy(market),copy(market)
+ local t=os.clock();local old=M.PackTable(c1);local oldPack=os.clock()-t
+ t=os.clock();local new=M.PackTable(c2,true);local newPack=os.clock()-t
+ t=os.clock();M.UnpackTable(old);local oldLoad=os.clock()-t
+ print(('TIME save old %.2f s / new %.2f s; load old %.2f s'):format(oldPack,newPack,oldLoad))
+ local function size(p) local n=0 for i=1,#p do n=n+#p[i] end return n end
+ local oldSize,newSize=size(old),size(new)
+ print(('SIZE 20,000 items x 30 scans: old %.1f MB -> new %.1f MB (%d%%)'):format(oldSize/1048576,newSize/1048576,math.floor(newSize*100/oldSize+0.5)))
+ assert(newSize<oldSize*0.6,'rows should save 40%+: '..newSize..' vs '..oldSize)
+ for _,block in ipairs(new) do assert(#block<200000,'blocks stay small') end
+ local t0=os.clock()
+ local back=M.UnpackTable(new)
+ local secs=os.clock()-t0
+ print(('LOAD 20,000 items x 30 scans: %.2f s'):format(secs))
+ same(expected,back,'market')
+ assert(back[999999].history[1].odd=='kept' and back[777777]=='not a table','odd entries survive')
+ -- old saved files still load, and a full save/load round trip through the addon keeps everything
+ same(expected,M.UnpackTable(old),'old format')
+ eq=eq or function(a,b) assert(a==b) end
+ assert(M.HistoryFlat({{at=1,median=0/0}})==nil,'NaN history stays a table')
+ local h=M.HistoryParse(M.HistoryText(market[5].history));same(market[5].history,h,'history text')
+end)
+check('1.26.19 logout packs the market as rows and the next login reads it back',function()
+ VoidMarkMarketDB={};TaliaaTradeBetaDB=nil;VoidMarkMarketFeedOut=nil;M.jobs={};M:InitializeDatabase();jobs()
+ local id=M.economyID
+ M.db.market={};for i=1,300 do M.db.market[i]=item(i) end
+ local expected=copy(M.db.market)
+ emit('PLAYER_LOGOUT')
+ local packed=VoidMarkMarketDB.economies[id].market
+ assert(M.IsPacked(packed) and packed[1]:find('__K=',1,true) and packed[1]:find('"H2",',1,true),'saved as rows with flat history')
+ M.db=nil;M:InitializeDatabase();jobs()
+ same(expected,VoidMarkMarketDB.economies[id].market,'market after reload')
+ assert(M.db.market[7].history[30].median==expected[7].history[30].median)
+end)
+end

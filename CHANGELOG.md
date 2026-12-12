@@ -1,3 +1,9 @@
+## 1.26.19 - Smaller saved file: no more freeze on reload
+- Fix: /reload and logout froze for about 5 seconds. VoidMarkMarket.lua had grown past 100 MB (every item's last 30 scans), and WoW writes the whole file each time.
+- The price store is now saved far more compactly: field names are written once per block instead of once per item, each item's scan history is a plain list of numbers, and lists no longer carry [1]=,[2]= labels. About 60% smaller, and a third less work at logout.
+- Nothing is dropped or rounded: every price, every scan in the history and every other field loads back exactly the same. Files saved by older versions load as before; the file shrinks on the first logout after updating.
+- Note: once saved this way, versions before 1.26.19 can't read the price store. Don't roll Market back below 1.26.19 without restoring a Warpath backup of VoidMarkMarket.lua.
+
 ## 1.26.18 - One Auction price on the tooltip
 - Fix: item tooltips showed the Auction price twice, Auctionator's line and Market's "Auction (822 seen 1m ago)" line with the same price.
 - When Auctionator shows the same price, Market's line is now "Last scan  822 seen 1m ago", with no second price. The stack total (Auction x5) stays.

@@ -44,27 +44,146 @@ local function value(v,out,seen)
  elseif t=='table' then
   if seen[v] then error('table refers to itself') end
   seen[v]=true;out[#out+1]='{'
+  -- 1.26.19: the list part is written without [1]=,[2]= labels
+  local n=#v
+  for i=1,n do
+   local x=v[i];local xt=type(x)
+   if xt=='string' or xt=='number' or xt=='boolean' or xt=='table' then value(x,out,seen) else out[#out+1]='nil' end
+   out[#out+1]=','
+  end
   for k,x in pairs(v) do
-   local xt=type(x)
-   if xt=='string' or xt=='number' or xt=='boolean' or xt=='table' then
-    out[#out+1]=key(k);out[#out+1]='=';value(x,out,seen);out[#out+1]=','
-   end -- functions/userdata: WoW does not save them either
+   if not (type(k)=='number' and k>=1 and k<=n and k==floor(k)) then
+    local xt=type(x)
+    if xt=='string' or xt=='number' or xt=='boolean' or xt=='table' then
+     out[#out+1]=key(k);out[#out+1]='=';value(x,out,seen);out[#out+1]=','
+    end -- functions/userdata: WoW does not save them either
+   end
   end
   out[#out+1]='}';seen[v]=nil
  else out[#out+1]='nil' end
 end
 M.PackValueText=function(v) local out={};value(v,out,{});return concat(out) end
 
+-- 1.26.19: the price store (market) is saved as rows. Each block lists the
+-- field names once (__K) and every item is {__r={values in that order}, any
+-- other fields}. An item's price history is one line of text:
+--   "H1;at,median,depthValue,quantity,floor,listings;+secs,...;..."
+-- (time as seconds since the previous scan). Numbers are written exactly as
+-- before, nothing is rounded or dropped, and at load it all turns back into
+-- the same tables. Cuts the file by more than half, so logout/reload stops
+-- freezing on a 100+ MB write. Blocks saved by older versions still load.
+local HIST={'at','median','depthValue','quantity','floor','listings'}
+local HISTSET={};for i,k in ipairs(HIST) do HISTSET[k]=i end
+local function finite(v) return type(v)=='number' and v==v and v~=huge and v~=-huge end
+-- History as one flat list: {"H2", at, median, depthValue, quantity, floor,
+-- listings, +secs, median, ...}; false = field not set. Loads natively.
+local function histFlat(h)
+ if type(h)~='table' then return nil end
+ local n=#h; if n==0 then return nil end
+ for k in pairs(h) do if type(k)~='number' or k<1 or k>n or k~=floor(k) then return nil end end
+ local flat={'H2'};local prev
+ for i=1,n do
+  local o=h[i]; if type(o)~='table' then return nil end
+  for k,v in pairs(o) do if not HISTSET[k] or not finite(v) then return nil end end
+  local at=o.at; if not finite(at) or at~=floor(at) then return nil end
+  flat[#flat+1]=prev and at-prev or at;prev=at
+  for j=2,6 do local v=o[HIST[j]]; if v==nil then v=false end; flat[#flat+1]=v end
+ end
+ return flat
+end
+local function histUnflat(flat)
+ local list,prev,n={},nil,#flat
+ local i=2
+ while i+5<=n do
+  local at=flat[i]; if prev then at=at+prev end; prev=at
+  local o={at=at}
+  local v=flat[i+1]; if v~=false then o.median=v end
+  v=flat[i+2]; if v~=false then o.depthValue=v end
+  v=flat[i+3]; if v~=false then o.quantity=v end
+  v=flat[i+4]; if v~=false then o.floor=v end
+  v=flat[i+5]; if v~=false then o.listings=v end
+  list[#list+1]=o;i=i+6
+ end
+ return list
+end
+-- 1.26.19 test builds wrote text; read those too.
+local function histParse(text)
+ local list,prev={},nil
+ for row in text:gmatch('[^;]+') do
+  if row~='H1' then
+   local o,j={},0
+   for f in (row..','):gmatch('([^,]*),') do j=j+1; if f~='' and HIST[j] then o[HIST[j]]=tonumber(f) end end
+   if prev and o.at then o.at=o.at+prev end
+   prev=o.at;list[#list+1]=o
+  end
+ end
+ return list
+end
+local function histText(h)
+ local flat=histFlat(h); if not flat then return nil end
+ local out,j={'H1'},2
+ while j+5<=#flat do
+  local row={num(flat[j])}
+  for k=1,5 do local v=flat[j+k]; row[k+1]=v==false and '' or num(v) end
+  out[#out+1]=concat(row,',');j=j+6
+ end
+ return concat(out,';')
+end
+M.HistoryText,M.HistoryParse,M.HistoryFlat,M.HistoryUnflat=histText,histParse,histFlat,histUnflat
+local IDENT='^[%a_][%w_]*$'
+-- Field names used by at least a third of the first 300 items.
+local function schema(t)
+ local counts,n={},0
+ for _,v in pairs(t) do
+  if type(v)=='table' then
+   n=n+1
+   for k in pairs(v) do if type(k)=='string' and k~='__r' and k:find(IDENT) then counts[k]=(counts[k] or 0)+1 end end
+   if n>=300 then break end
+  end
+ end
+ local K={}
+ for k,c in pairs(counts) do if c*3>=n then K[#K+1]=k end end
+ table.sort(K)
+ return K
+end
+local function rowValue(e,K,out,seen)
+ local ht=histFlat(e.history)
+ out[#out+1]='{__r={'
+ for i=1,#K do
+  local k=K[i]
+  if k=='history' and ht then value(ht,out,seen) else value(e[k],out,seen) end
+  out[#out+1]=','
+ end
+ out[#out+1]='}'
+ local inK={};for i=1,#K do inK[K[i]]=true end
+ for k,x in pairs(e) do
+  if not inK[k] then
+   local xt=type(x)
+   if xt=='string' or xt=='number' or xt=='boolean' or xt=='table' then
+    out[#out+1]=',';out[#out+1]=key(k);out[#out+1]='=';value(x,out,seen)
+   end
+  end
+ end
+ out[#out+1]='}'
+end
+
 -- One table -> {__vmmPacked=1, "return {...}", "return {...}", ...}
 -- A block is closed after ~PACK_BUCKET_PIECES pieces (about 60 KB of text).
+-- rows=true: items saved as rows (see above).
 M.PACK_BUCKET_PIECES=8000
-function M.PackTable(t)
+function M.PackTable(t,rows)
  if type(t)~='table' or t[TAG] then return t end
  if next(t)==nil then return t end
- local packed={[TAG]=1};local out,seen={'return {'},{}
+ local K=rows and schema(t) or nil
+ if K and #K==0 then K=nil end
+ local head='return {'
+ if K then local o={};value(K,o,{});head='return {__K='..concat(o)..',' end
+ local packed={[TAG]=1};local out,seen={head},{}
  for k,v in pairs(t) do
-  out[#out+1]=key(k);out[#out+1]='=';value(v,out,seen);out[#out+1]=','
-  if #out>=M.PACK_BUCKET_PIECES then out[#out+1]='}';packed[#packed+1]=concat(out);out={'return {'} end
+  out[#out+1]=key(k);out[#out+1]='='
+  if K and type(v)=='table' and v.__r==nil then rowValue(v,K,out,seen) else value(v,out,seen) end
+  out[#out+1]=','
+  if #out>=M.PACK_BUCKET_PIECES then out[#out+1]='}';packed[#packed+1]=concat(out);out={head} end
  end
  if #out>1 then out[#out+1]='}';packed[#packed+1]=concat(out) end
  return packed
@@ -79,6 +198,20 @@ function M.UnpackTable(t)
   if setfenv then setfenv(f,{}) end
   local part=f()
   if type(part)~='table' then error('saved block '..i..' is not a table') end
+  local K=part.__K
+  if K~=nil then
+   part.__K=nil
+   if type(K)~='table' then error('saved block '..i..' has a bad field list') end
+   for _,e in pairs(part) do
+    if type(e)=='table' and type(e.__r)=='table' then
+     local r=e.__r;e.__r=nil
+     for j=1,#K do local x=r[j]; if x~=nil then e[K[j]]=x end end
+     local h=e.history
+     if type(h)=='table' and h[1]=='H2' then e.history=histUnflat(h)
+     elseif type(h)=='string' and h:sub(1,2)=='H1' then e.history=histParse(h) end
+    end
+   end
+  end
   for k,v in pairs(part) do out[k]=v end
  end
  return out
@@ -90,7 +223,7 @@ local function packFields(holder)
  local done={}
  for k,v in pairs(holder) do
   if type(v)=='table' and not M.PACK_KEEP[k] and not M.IsPacked(v) then
-   local ok,p=pcall(M.PackTable,v)
+   local ok,p=pcall(M.PackTable,v,k=='market')
    if ok then done[k]=p end -- on error the field is saved as before
   end
  end

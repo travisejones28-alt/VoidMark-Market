@@ -875,6 +875,7 @@ assert(loadfile(addon..'Tests/release_1265_keys.lua'))()(M,check,jobs,advance,em
 assert(loadfile(addon..'Tests/release_12612_de.lua'))()(M,check,jobs,advance,emit)
 assert(loadfile(addon..'Tests/release_12614_cap.lua'))()(M,check,jobs,advance,emit)
 assert(loadfile(addon..'Tests/release_12615_pack.lua'))()(M,check,jobs,advance,emit)
+assert(loadfile(addon..'Tests/release_12619_rows.lua'))()(M,check,jobs,advance,emit)
 assert(loadfile(addon..'Tests/mail_subject.lua'))()(M,check)
 assert(loadfile(addon..'Tests/help.lua'))()(M,check,addon)
 print('ALL '..total..' TESTS PASSED')
