@@ -51,6 +51,7 @@ function M:ShopFindItemByName(text)
  local want=tostring(text or ''):lower();if want=='' then return end
  for _,r in ipairs(self.browseRows or {}) do if (r.name or ''):lower()==want then return r.marketKey,r.name end end
  for key,m in pairs(self.db.market) do if type(m)=='table' and (m.name or ''):lower()==want then return key,m.name end end
+ for _,h in ipairs(self.ArchiveMeta and self:ArchiveMeta(self.db) or {}) do if (h.names[1] or ''):lower()==want then return h.key,h.names[1] end end
  for id,name in pairs(self.db.itemNames or {}) do if type(name)=='string' and name:lower()==want then return id,name end end
 end
 function M:ShopCopyRecent(text)

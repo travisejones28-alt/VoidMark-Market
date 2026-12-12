@@ -1,3 +1,9 @@
+## 1.26.24 - Every item archived at logout: reload converts only what you used
+- 1.26.23 archived only items unseen for 3 days, but ~44,000 of 48,000 items are seen that often, so reloads stayed at ~9 s.
+- Now every item is saved as finished text at logout. Next session an item only turns back into live data when something reads it (an Auctionator scan, a tooltip, a price check, the sniper, bank sync), so a reload only converts the items that session used. A reload without scanning: near instant. Right after a big scan it still converts the scanned items once (the background job prepares them during play, so waiting a minute or two helps).
+- Archived items are still found: typed price checks ("pc tin ore"), shopping-list name search, /vmm item, item ID and name indexes and the Warpath price feed all see them without reading them.
+- Nothing is dropped or changed; every item reads back exactly, history included. 1.26.23 archive texts are upgraded automatically.
+
 ## 1.26.23 - Items not scanned for 3 days are archived (fast reload)
 - Fix: /reload still took 10-12 s: every logout Market converted all ~47,000 stored items to text.
 - Items not seen in a scan for 3 days now move to an archive saved as finished text, which WoW writes by itself in no time. Only recently scanned items are converted at logout.

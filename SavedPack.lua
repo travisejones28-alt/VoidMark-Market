@@ -338,7 +338,7 @@ M.lowJobs['pack-cache']=true
 -- 47,000 items). Nothing is dropped: reading an archived key from
 -- db.market (a scan, tooltip, price check, sync) brings it back exactly, and
 -- loops over db.market see the items scanned in the last ARCHIVE_DAYS.
-M.ARCHIVE_DAYS=3
+M.ARCHIVE_DAYS=3 -- 1.26.23; since 1.26.24 every item is archived at logout
 M.PACK_KEEP.marketArchive=true
 M.PACK_KEEP.marketArchiveSchemas=true
 local function schemaID(holder,K)
@@ -349,9 +349,23 @@ local function schemaID(holder,K)
  list[#list+1]=K
  return #list
 end
+-- Archive text: "A2\3<field list id>\3<itemID>\3<lastSeen>\3<feed row>\3<names>\1<row>"
+-- (names joined by \2: the item's name, then suffix names). The header lets
+-- price checks, name search, the Warpath feed and indexes use archived items
+-- without reading them. 1.26.23 wrote "<id>|<row>"; those still read.
+function M.ArchiveHeader(text)
+ if type(text)~='string' or text:sub(1,3)~='A2\3' then return nil end
+ local sid,item,seen,feed,names=text:match('^A2\3(%d+)\3([^\3]*)\3([^\3]*)\3([^\3]*)\3([^\1]*)\1')
+ if not sid then return nil end
+ local list={}
+ for n in (names..'\2'):gmatch('([^\2]*)\2') do if n~='' then list[#list+1]=n end end
+ return {sid=tonumber(sid),itemID=tonumber(item),lastSeen=tonumber(seen),feedRow=feed~='' and feed or nil,names=list}
+end
 function M:DecodeArchived(holder,text)
  if type(text)~='string' then return nil end
- local id,row=text:match('^(%d+)|(.*)$')
+ local id,row
+ if text:sub(1,3)=='A2\3' then id,row=text:match('^A2\3(%d+)\3.-\1(.*)$')
+ else id,row=text:match('^(%d+)|(.*)$') end
  local K=id and type(holder.marketArchiveSchemas)=='table' and holder.marketArchiveSchemas[tonumber(id)]
  if not K then error('archived item has an unknown field list') end
  local f,err=loadstring('return '..row,'VoidMarkMarket archived item')
@@ -362,7 +376,8 @@ end
 -- db.market reads fall back to the archive (and bring the item back).
 function M:AttachArchive(holder)
  if type(holder)~='table' or type(holder.market)~='table' then return end
- if type(holder.marketArchive)~='table' then return end
+ holder.marketArchive=type(holder.marketArchive)=='table' and holder.marketArchive or {}
+ pcall(M.UpgradeArchive,M,holder)
  local market=holder.market
  local mt=getmetatable(market)
  if mt and mt.vmmArchive then return end
@@ -375,7 +390,7 @@ function M:AttachArchive(holder)
    if M.Log then M:Log('ARCHIVE',tostring(item)) end
    return nil -- text stays in the archive, nothing lost
   end
-  arc[k]=nil;rawset(t,k,item)
+  arc[k]=nil;rawset(t,k,item);M.archiveRev=(M.archiveRev or 0)+1
   return item
  end})
 end
@@ -394,28 +409,73 @@ function M:RestoreAllArchived(holder)
  end
  return n
 end
--- At logout: stale items become text. Returns how many moved.
-function M:ArchiveStale(holder,now)
+-- 1.26.24: at logout EVERY item becomes archive text (1.26.23 archived only
+-- items unseen for 3 days, but ~44,000 of 48,000 are seen that often). Next
+-- session items only turn back into tables when something reads them, so a
+-- reload only converts what that session touched.
+local function clean(v) return tostring(v or ''):gsub('[%z\1\2\3]','') end
+function M:ArchiveText(holder,v,K,id)
+ local row,new=itemText(v,K,false)
+ local names={clean(v.name)}
+ if type(v.suffixFloors)=='table' then for n in pairs(v.suffixFloors) do if type(n)=='string' then names[#names+1]=clean(n) end end end
+ local feed=''
+ if self.FeedPriceRow then local ok,r=pcall(self.FeedPriceRow,self,v); if ok and type(r)=='string' then feed=clean(r) end end
+ local itemID=tonumber(v.itemID);local seen=tonumber(v.lastSeen)
+ return 'A2\3'..id..'\3'..(itemID and num(itemID) or '')..'\3'..(seen and num(seen) or '')..'\3'..feed..'\3'..concat(names,'\2')..'\1'..row,new
+end
+function M:ArchiveStale(holder,now,all)
  if type(holder)~='table' or type(holder.market)~='table' or self.IsPacked(holder.market) then return 0 end
  now=now or time()
- local cutoff=now-self.ARCHIVE_DAYS*86400
+ local cutoff=all and math.huge or now-self.ARCHIVE_DAYS*86400
  local market=holder.market
  local moving={}
  for k,v in pairs(market) do
-  if type(v)=='table' and v.__r==nil and (tonumber(v.lastSeen) or 0)<cutoff then moving[#moving+1]=k end
+  if type(v)=='table' and v.__r==nil and (all or (tonumber(v.lastSeen) or 0)<cutoff) then moving[#moving+1]=k end
  end
  if #moving==0 then return 0 end
  holder.marketArchive=type(holder.marketArchive)=='table' and holder.marketArchive or {}
  local K=self.packSchemaFor==market and self.packSchema or schema(market)
+ if self.packSchemaFor~=market then self.packSchema,self.packSchemaFor=K,market;self.packSchemaID=(self.packSchemaID or 0)+1 end
  local id=schemaID(holder,K)
  local arc=holder.marketArchive
+ local fresh,reused=0,0
  for _,k in ipairs(moving) do
   local v=rawget(market,k)
-  local o={};rowValue(v,K,o,{})
-  arc[k]=id..'|'..concat(o)
+  local text,new=self:ArchiveText(holder,v,K,id)
+  if new then fresh=fresh+1 else reused=reused+1 end
+  arc[k]=text
   rawset(market,k,nil)
  end
+ self.lastPackStats={fresh=fresh,reused=reused}
+ M.archiveRev=(M.archiveRev or 0)+1
  return #moving
+end
+-- Headers of every archived item (cached until the archive changes).
+function M:ArchiveMeta(holder)
+ holder=holder or self.db
+ if type(holder)~='table' or type(holder.marketArchive)~='table' then return {} end
+ local c=self.archiveMetaCache
+ if c and c.holder==holder and c.rev==(M.archiveRev or 0) then return c.list end
+ local list={}
+ for k,text in pairs(holder.marketArchive) do
+  local h=M.ArchiveHeader(text)
+  if h then h.key=k;list[#list+1]=h end
+ end
+ self.archiveMetaCache={holder=holder,rev=M.archiveRev or 0,list=list}
+ return list
+end
+-- 1.26.23 archive texts (no header) are read once and rewritten with one.
+function M:UpgradeArchive(holder)
+ if type(holder)~='table' or type(holder.marketArchive)~='table' then return 0 end
+ local n=0
+ for k,text in pairs(holder.marketArchive) do
+  if type(text)=='string' and text:sub(1,3)~='A2\3' then
+   local ok,item=pcall(M.DecodeArchived,M,holder,text)
+   if ok and type(item)=='table' and rawget(holder.market,k)==nil then rawset(holder.market,k,item);holder.marketArchive[k]=nil;n=n+1 end
+  end
+ end
+ if n>0 then M.archiveRev=(M.archiveRev or 0)+1 end
+ return n
 end
 
 -- Pack/unpack every table field of a holder (an economy, TaliaaTradeBetaDB).
@@ -469,7 +529,7 @@ function M:PackSavedData()
  if self.persistenceBlocked or type(root)~='table' then return end
  local archived=0
  for _,e in pairs(type(root.economies)=='table' and root.economies or {}) do
-  local ok,n=pcall(M.ArchiveStale,M,e)
+  local ok,n=pcall(M.ArchiveStale,M,e,nil,true)
   if ok then archived=archived+(n or 0) elseif M.Log then M:Log('ARCHIVE',tostring(n)) end
   -- A huge archive would pass Lua's 262,143-value limit as plain text: pack it.
   local count=0;for _ in pairs(type(e.marketArchive)=='table' and e.marketArchive or {}) do count=count+1 end

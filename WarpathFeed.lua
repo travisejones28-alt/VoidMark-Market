@@ -65,6 +65,10 @@ function M:BuildFeedOut()
   local row,at=self:FeedPriceRow(m)
   if row and at>=oldest then list[#list+1]={row,at} end
  end
+ -- 1.26.24: archived items keep the feed row saved with them
+ for _,h in ipairs(self.ArchiveMeta and self:ArchiveMeta(self.db) or {}) do
+  if h.feedRow and h.lastSeen and h.lastSeen>=oldest and rawget(self.db.market,h.key)==nil then list[#list+1]={h.feedRow,h.lastSeen} end
+ end
  -- Newest first, so a cap keeps the freshest prices.
  table.sort(list,function(a,b) return a[2]>b[2] end)
  local rows={}

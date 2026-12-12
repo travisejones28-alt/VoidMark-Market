@@ -392,6 +392,10 @@ function M:ItemPriceReport(q)
  q=tostring(q or ''):lower():match('^%s*(.-)%s*$')
  if #q<3 then self:Print('/vmm item <item name>');return end
  local n=0
+ -- 1.26.24: archived items with this name are read back first
+ for _,h in ipairs(self.ArchiveMeta and self:ArchiveMeta(self.db) or {}) do
+  for _,nm in ipairs(h.names) do if nm:lower()==q then local _=self.db.market[h.key];break end end
+ end
  for key,m in pairs(self.db.market) do
   local name=type(m)=='table' and self:PriceCheckItemName(m)
   if name and name:lower()==q then

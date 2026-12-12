@@ -46,10 +46,13 @@ check('1.26.15 A price store past Lua\'s 262,143-value limit saves and loads aga
  local _,err=loadSaved(savedFile())
  assert(err and err:find('constant table overflow',1,true),'unpacked file should overflow: '..tostring(err))
  emit('PLAYER_LOGOUT')
- assert(M.IsPacked(VoidMarkMarketDB.economies[id].market),'market saved as text blocks')
+ -- 1.26.24: every item is saved as archive text (plain strings WoW writes itself)
+ local arc=VoidMarkMarketDB.economies[id].marketArchive
+ local na=0;for _,t in pairs(arc) do na=na+1;assert(type(t)=='string','archive holds text') end
+ assert(na==60000 and not M.IsPacked(arc),'all items archived as text: '..na)
  assert(VoidMarkMarketDB.economies[id].settings==VoidMarkMarketDB.settings and not M.IsPacked(VoidMarkMarketDB.settings),'settings stay readable')
  assert(type(VoidMarkMarketFeedOut)=='table' and not M.IsPacked(VoidMarkMarketFeedOut) and not M.IsPacked(VoidMarkMarketFeedOut.economies),'Warpath feed never packed')
- for _,block in ipairs(VoidMarkMarketDB.economies[id].market) do assert(#block<200000,'blocks stay small: '..#block) end
+ for _,block in ipairs(type(VoidMarkMarketDB.economies[id].market)=='table' and M.IsPacked(VoidMarkMarketDB.economies[id].market) and VoidMarkMarketDB.economies[id].market or {}) do assert(#block<200000,'blocks stay small: '..#block) end
  local text=savedFile()
  local env,err2=loadSaved(text);assert(env,'packed file loads: '..tostring(err2))
  -- Next login: WoW sets the globals from the file, Market opens them.
@@ -58,7 +61,7 @@ check('1.26.15 A price store past Lua\'s 262,143-value limit saves and loads aga
  assert(M.economyID==id and not M.IsPacked(M.db.market),'market unpacked at load')
  assert(M.unpackFailures==0)
  local e=VoidMarkMarketDB.economies[id]
- same(expected.market,e.market,'market')
+ for k,v in pairs(expected.market) do same(v,e.market[k],'market '..tostring(k)) end
  local w=M.db.market[7909];assert(w.nan~=w.nan and w.inf==1/0 and w.ninf==-1/0 and w.big==2^60 and w[true]=='t' and w[2.5]=='half','odd values survive')
  assert(M.db.market[59999].volatility==59999/7,'floats exact')
  same({[1]={itemID=1,volatility=1/3}},TaliaaTradeBetaDB.market,'legacy')

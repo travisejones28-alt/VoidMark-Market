@@ -229,6 +229,15 @@ function M:FindPriceCheckItem(q)
    end
   end
  end
+ -- 1.26.24: archived items by their saved names (read back only if chosen)
+ for _,h in ipairs(self.ArchiveMeta and self:ArchiveMeta(self.db) or {}) do
+  if rawget(self.db.market,h.key)==nil then
+   local stub={itemID=h.itemID,lastSeen=h.lastSeen,name=h.names[1],archivedKey=h.key}
+   local n=realName(h.names[1]) or (h.itemID and realName(self.db.itemNames and self.db.itemNames[h.itemID])) or h.names[1]
+   if n then consider(h.key,stub,n) end
+   for i=2,#h.names do if h.names[i]~=n then consider(h.key,stub,h.names[i]) end end
+  end
+ end
  local hit
  -- 1.26.16: the game knows the exact name (cached item) but our copy of it has no
  -- name saved: use that item instead of guessing ("iron bar" -> Dark Iron Bar).
@@ -243,6 +252,9 @@ function M:FindPriceCheckItem(q)
    if not exact then
     for key,m in pairs(self.db.market) do
      if type(m)=='table' and tonumber(m.itemID)==gid and (not exact or (m.lastSeen or 0)>(exact[4].lastSeen or 0)) then exact={key,gname,gid,m} end
+    end
+    for _,h in ipairs(self.ArchiveMeta and self:ArchiveMeta(self.db) or {}) do
+     if h.itemID==gid and rawget(self.db.market,h.key)==nil and (not exact or (h.lastSeen or 0)>(exact[4].lastSeen or 0)) then exact={h.key,gname,gid,{itemID=h.itemID,lastSeen=h.lastSeen,name=h.names[1],archivedKey=h.key}} end
     end
    end
   end
@@ -265,6 +277,8 @@ function M:FindPriceCheckItem(q)
   if #best==1 then hit=best[1] else partial=best end
  end
  if hit then
+  -- An archived item was chosen: read it back (its stub only had the names).
+  if type(hit[4])=='table' and hit[4].archivedKey~=nil then hit[4]=self.db.market[hit[1]] or hit[4] end
   -- Remember a name we had to look up, so it's found even after a relog.
   local id=tonumber(hit[3])
   if id and not realName(hit[4].name) and not realName(self.db.itemNames[id]) and not self.persistenceBlocked

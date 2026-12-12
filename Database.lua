@@ -177,11 +177,24 @@ function M:RebuildIndexes()
       end
       if debugprofilestop()-start>=self.budget then return false end
     end
-  end,function() self:RebuildOpportunities(); if self.RebuildCrafting then self:RebuildCrafting() end; if self.view=='browse' then self:BuildBrowseRows(self.db.settings.filter) end; self:RefreshUI() end)
+  end,function()
+    -- 1.26.24: archived items are found by item ID and name too (read back on use).
+    for _,h in ipairs(self.ArchiveMeta and self:ArchiveMeta(self.db) or {}) do
+      if h.itemID then self.itemIndex[h.itemID]=self.itemIndex[h.itemID] or {}; table.insert(self.itemIndex[h.itemID],h.key) end
+      for i,n in ipairs(h.names) do
+        if i==1 then if self.nameIndex[n]==nil then self.nameIndex[n]=h.key elseif self.nameIndex[n]~=h.key then self.nameIndex[n]=false end
+        elseif self.nameIndex[n]==nil then self.nameIndex[n]=h.key end
+      end
+    end
+    self:RebuildIndexesDone()
+  end)
+end
+function M:RebuildIndexesDone()
+  self:RebuildOpportunities(); if self.RebuildCrafting then self:RebuildCrafting() end; if self.view=='browse' then self:BuildBrowseRows(self.db.settings.filter) end; self:RefreshUI()
 end
 function M:GetMarket(itemID)
   local keys=self.itemIndex[tonumber(itemID)] or {}; local best
-  for _,k in ipairs(keys) do local m=self.db.market[k]; if not best or (m.lastSeen or 0)>(best.lastSeen or 0) then best=m end end
+  for _,k in ipairs(keys) do local m=self.db.market[k]; if type(m)=='table' and (not best or (m.lastSeen or 0)>(best.lastSeen or 0)) then best=m end end
   return best
 end
 function M:GetMarketVariants(itemID)

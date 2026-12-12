@@ -92,7 +92,16 @@ function M:RebuildOpportunities()
       if debugprofilestop()-start>=self.budget then return false end
     end
   end,function()
-    table.sort(list,function(a,b) return a.score>b.score end); self.db.opportunities=list; self.opportunityRevision=(self.opportunityRevision or 0)+1
+    -- 1.26.24: keep earlier candidates for items still archived (not read this session)
+    local arc=self.db.marketArchive
+    if type(arc)=='table' then
+      local have={};for _,o in ipairs(list) do if o.marketKey~=nil then have[o.marketKey]=true end end
+      for _,o in ipairs(type(self.db.opportunities)=='table' and self.db.opportunities or {}) do
+        if type(o)=='table' and o.marketKey~=nil and not have[o.marketKey] and arc[o.marketKey] then list[#list+1]=o end
+      end
+    end
+    table.sort(list,function(a,b) return (a.score or 0)>(b.score or 0) end); while #list>200 do list[#list]=nil end
+    self.db.opportunities=list; self.opportunityRevision=(self.opportunityRevision or 0)+1
     self:RefreshUI()
   end)
 end
