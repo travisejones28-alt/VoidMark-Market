@@ -229,14 +229,19 @@ check('1.9.4 no background bag, crafting or item-name work while the window is c
  emit('GET_ITEM_INFO_RECEIVED',6,true);assert(not M.bagsDirty)
  emit('GET_ITEM_INFO_RECEIVED',5,true);assert(M.bagsDirty)
  M.RefreshInventory,M.RebuildCrafting=oldInv,oldCraft
- -- Name lookups wait for the Shopping screen and ask for each item once.
+ -- Name lookups: slow in the background (1.26.26: 5 every 2s, so typed price
+ -- checks find scanned items), faster on the Shopping screen, each item once.
  local asked=0;local oldItem=C_Item;C_Item={GetItemNameByID=function() return nil end,RequestLoadItemDataByID=function() asked=asked+1 end}
  for i=1,12 do M.db.sharedPrices[80000+i]={id=80000+i,key=80000+i,floor=1,at=time()} end
  M.nameWarm=nil;M.nameAsked=nil;M:WarmItemNames();M.window:Hide()
- for _=1,4 do advance(1);M:ItemNameTick() end;assert(asked==0)
+ advance(1);M:ItemNameTick();assert(asked==5,'background batch '..asked)
+ advance(1);M:ItemNameTick();assert(asked==5,'background paced at 2s')
+ local oldLock=InCombatLockdown;InCombatLockdown=function() return true end
+ advance(5);M:ItemNameTick();assert(asked==5,'none in combat')
+ InCombatLockdown=oldLock
  M:SetView('browse')
- advance(1);M:ItemNameTick();assert(asked==5)
- advance(0.2);M:ItemNameTick();assert(asked==5) -- paced
+ advance(1);M:ItemNameTick();assert(asked==10)
+ advance(0.2);M:ItemNameTick();assert(asked==10) -- paced
  for _=1,5 do advance(1);M:ItemNameTick() end;assert(asked==12)
  M:WarmItemNames();for _=1,5 do advance(1);M:ItemNameTick() end;assert(asked==12) -- never asked twice
  C_Item=oldItem

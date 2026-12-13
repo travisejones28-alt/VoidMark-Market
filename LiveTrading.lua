@@ -423,17 +423,29 @@ function M:WarmItemNames()
    set[id]=true;w.ids[#w.ids+1]=id
   end
  end
+ -- 1.26.26: archived items (1.26.24) aren't in db.market's pairs(), so nameless
+ -- ones were never named and typed price checks couldn't find them.
+ for _,h in ipairs(self.ArchiveMeta and self:ArchiveMeta(self.db) or {}) do
+  local id=tonumber(h.itemID)
+  if id and not set[id] and not self.db.itemNames[id] then
+   local n=h.names and h.names[1]
+   if type(n)~='string' or n=='' or n:match('^Item %d+$') then set[id]=true;w.ids[#w.ids+1]=id end
+  end
+ end
  self.sharedIdSet=set;self.nameWarm=w
 end
 function M:ItemNameTick()
  local w=self.nameWarm
  local shown=self.window and self.window:IsShown()
  -- Loading item data makes the game (and other addons) do work per item, so
- -- names load only while Shopping is open and out of combat: 5 every 0.5s,
- -- each item asked for at most once per session.
- local allowed=shown and self.view=='browse' and not (InCombatLockdown and InCombatLockdown())
+ -- names load out of combat only: 5 every 0.5s while Shopping is open, and
+ -- 1.26.26: 5 every 2s in the background (after a scan, after login), so typed
+ -- price checks ("pc hide of the wild") find items scanned while the window
+ -- was closed. Each item is asked for at most once per session.
+ local browsing=shown and self.view=='browse'
+ local allowed=not (InCombatLockdown and InCombatLockdown())
  if w and allowed and GetTime()>=w.nextAt then
-  w.nextAt=GetTime()+0.5
+  w.nextAt=GetTime()+(browsing and 0.5 or 2)
   local load=C_Item and C_Item.RequestLoadItemDataByID
   self.nameAsked=self.nameAsked or {}
   local sent=0

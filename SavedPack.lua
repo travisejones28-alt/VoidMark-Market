@@ -358,7 +358,8 @@ function M.ArchiveHeader(text)
  local sid,item,seen,feed,names=text:match('^A2\3(%d+)\3([^\3]*)\3([^\3]*)\3([^\3]*)\3([^\1]*)\1')
  if not sid then return nil end
  local list={}
- for n in (names..'\2'):gmatch('([^\2]*)\2') do if n~='' then list[#list+1]=n end end
+ -- 1.26.26: archives written by 1.26.24-1.26.25 carry a stray "0" name; skip it.
+ for n in (names..'\2'):gmatch('([^\2]*)\2') do if n~='' and n~='0' then list[#list+1]=n end end
  return {sid=tonumber(sid),itemID=tonumber(item),lastSeen=tonumber(seen),feedRow=feed~='' and feed or nil,names=list}
 end
 function M:DecodeArchived(holder,text)
@@ -413,7 +414,8 @@ end
 -- items unseen for 3 days, but ~44,000 of 48,000 are seen that often). Next
 -- session items only turn back into tables when something reads them, so a
 -- reload only converts what that session touched.
-local function clean(v) return tostring(v or ''):gsub('[%z\1\2\3]','') end
+-- 1.26.26: one value only (gsub's count made {clean(name)} save a name "0").
+local function clean(v) return (tostring(v or ''):gsub('[%z\1\2\3]','')) end
 function M:ArchiveText(holder,v,K,id)
  local row,new=itemText(v,K,false)
  local names={clean(v.name)}

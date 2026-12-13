@@ -178,7 +178,7 @@ PASS 1.9.6 Bank sync header updates on every view without a full redraw
 PASS 1.9.6 Unanswered probes retry within a minute and an offline notice waits only 1m
 PASS 1.9.12 scans get a larger frame budget only while scanning at the AH, out of combat
 PASS 1.9.12 player identity is read once per scan, missing items are requested, timing is reported
-BENCH scan: 97 frames (1.6s at 60fps, 3.2s at 30fps), worst frame 12.6ms, cpu 0.92s | after:share-scan=26 done=1 model=51 processing=19
+BENCH scan: 111 frames (1.9s at 60fps, 3.7s at 30fps), worst frame 13.0ms, cpu 1.07s | after:share-scan=28 done=1 model=62 processing=20
 PASS BENCH full scan frames (25k auctions, 5k items, 8k stored)
 PASS 1.9.13 history stores only the fields it needs; latest keeps the full snapshot
 PASS 1.9.13 history saved by older versions is shrunk once at login without losing prices
@@ -362,16 +362,17 @@ PASS 1.26.12 Disenchant value and Best call use Auctionator prices when Market h
 PASS 1.26.14 A full price store no longer throws away new items from a scan
 PASS 1.26.15 A price store past Lua's 262,143-value limit saves and loads again
 PASS 1.26.15 A saved block that cannot be read is kept, not lost
-TIME save old 11.08 s / new 5.58 s; load old 2.09 s
+TIME save old 9.38 s / new 6.88 s; load old 2.12 s
 SIZE 20,000 items x 30 scans: old 92.3 MB -> new 35.1 MB (38%)
-LOAD 20,000 items x 30 scans: 2.32 s
+LOAD 20,000 items x 30 scans: 2.76 s
 PASS 1.26.19 price store saved as rows: same data, much smaller, loads fast
 PASS 1.26.19 logout packs the market as rows and the next login reads it back
-CACHE 6,000 items: first save 1.59 s, next save 0.47 s (10 rewritten, 5990 kept)
+CACHE 6,000 items: first save 2.01 s, next save 0.56 s (10 rewritten, 5990 kept)
 PASS 1.26.22 logout reuses saved texts of unchanged items, rewrites changed ones exactly
-ARCHIVE 8,000 items: first logout 6.25 s, logout after reading 1 item 0.03 s
+ARCHIVE 8,000 items: first logout 5.24 s, logout after reading 1 item 0.02 s
 PASS 1.26.24 every item is saved as archive text; reload only converts what the session read
 PASS 1.26.25 Shift/Ctrl never re-runs a Blizzard frame's tooltip (action bar taint in combat)
+PASS 1.26.26 typed price checks find scanned items that had no name (names load in the background)
 PASS 1.23.39 mail subject fills from attachments, never overwrites typed text
 PASS Help lists every /vmm command and opens from /vmm help and Settings
-ALL 368 TESTS PASSED
+ALL 369 TESTS PASSED

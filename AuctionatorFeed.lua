@@ -67,12 +67,18 @@ function M:AuctionatorEvent(name,data)
  elseif name==ev.fullDone then
   self.auctionatorScanning=nil
   self:ImportAuctionatorScan(data,'full')
+  if self.WarmItemNames then pcall(self.WarmItemNames,self) end
  elseif name==ev.incDone then
   self.auctionatorScanning=nil
   self:ImportAuctionatorScan(data,'summary')
+  if self.WarmItemNames then pcall(self.WarmItemNames,self) end
  end
 end
-M:RegisterHandler('PLAYER_LOGIN',function(self) self:HookAuctionator() end)
+M:RegisterHandler('PLAYER_LOGIN',function(self)
+ self:HookAuctionator()
+ -- 1.26.26: name scanned items in the background so typed price checks find them.
+ if C_Timer and C_Timer.After then C_Timer.After(30,function() if self.db and self.WarmItemNames then pcall(self.WarmItemNames,self) end end) end
+end)
 M:RegisterHandler('ADDON_LOADED',function(self,_,name) if name=='Auctionator' then self:HookAuctionator() end end)
 -- A scan that never reports back (AH closed mid-scan) must not pause the sniper forever.
 function M:AuctionatorBusy()

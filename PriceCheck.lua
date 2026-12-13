@@ -455,7 +455,10 @@ function M:QueuePriceCheckReply(channel,target,name,text,has,at,exact,answerName
  end
  local t=now()
  local k=place(channel,target)..'|'..name
- if PC.sent[k] and t-PC.sent[k]<REPEAT then return end
+ if PC.sent[k] and t-PC.sent[k]<REPEAT then
+  if PC.last then PC.last.reason='same item answered here under 30s ago, stayed quiet ('..channel..')' end
+  return
+ end
  -- Whispers are ours alone: answer at once. Shared channels: claim, then wait.
  local delay=channel=='WHISPER' and 0 or (has and CLAIM_WAIT+math.random()*0.2 or 2.5+math.random())
  PC.sent[k]=t

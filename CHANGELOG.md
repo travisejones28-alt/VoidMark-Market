@@ -1,3 +1,9 @@
+## 1.26.26 - Typed price checks find every scanned item
+- Fix: "price check hide of the wild" (typed, no link) got no answer in guild while "price check [Hide of the Wild]" (linked) did.
+- Cause: items Auctionator scanned before the game had loaded them have no name. Since 1.26.24 they're archived at logout, and a bug saved their archive name as "0", so typed checks could never match them and their names were never loaded.
+- Names for scanned items now load in the background (5 every 2 s, out of combat) after each Auctionator scan and 30 s after login, not only while the Shopping screen is open. Old archives with the stray "0" name are read correctly.
+- Same item asked twice in the same channel within 30 s still gets one answer; /vmm pricecheck now says that's why it stayed quiet.
+
 ## 1.26.25 - Fix: action bars vanishing in combat
 - Fix: in combat the action bars (and other UI) could disappear, with VoidMark Debug full of "VoidMarkMarket called ActionButton7:SetAttribute()", "MultiBarLeft:SetPointBase()" and SetCooldown "secret value" errors.
 - Cause: pressing Shift or Ctrl while any tooltip was showing made Market re-run the hovered frame's tooltip code so its extra lines updated. When that frame was an action button (Shift/Ctrl keybinds), Market ran Blizzard's action bar code as its own, and from then on the game blocked bar updates in combat.
