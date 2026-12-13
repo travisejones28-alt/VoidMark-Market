@@ -1,3 +1,8 @@
+## 1.26.25 - Fix: action bars vanishing in combat
+- Fix: in combat the action bars (and other UI) could disappear, with VoidMark Debug full of "VoidMarkMarket called ActionButton7:SetAttribute()", "MultiBarLeft:SetPointBase()" and SetCooldown "secret value" errors.
+- Cause: pressing Shift or Ctrl while any tooltip was showing made Market re-run the hovered frame's tooltip code so its extra lines updated. When that frame was an action button (Shift/Ctrl keybinds), Market ran Blizzard's action bar code as its own, and from then on the game blocked bar updates in combat.
+- Market now only re-draws tooltips on its own windows, and never in combat. Bag tooltips still update on Shift/Ctrl by themselves (Blizzard refreshes them every 0.2 s); for other frames, move the mouse off and back on.
+
 ## 1.26.24 - Every item archived at logout: reload converts only what you used
 - 1.26.23 archived only items unseen for 3 days, but ~44,000 of 48,000 items are seen that often, so reloads stayed at ~9 s.
 - Now every item is saved as finished text at logout. Next session an item only turns back into live data when something reads it (an Auctionator scan, a tooltip, a price check, the sniper, bank sync), so a reload only converts the items that session used. A reload without scanning: near instant. Right after a big scan it still converts the scanned items once (the background job prepares them during play, so waiting a minute or two helps).

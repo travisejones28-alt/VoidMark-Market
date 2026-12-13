@@ -194,16 +194,12 @@ function M:AppendDisenchantTooltip(tip,link)
   tip:AddDoubleLine('Best',s,1,.82,0,1,1,1)
  end
 end
--- Re-draw the hovered tooltip when Shift goes down/up.
+-- Re-draw the hovered tooltip when Shift goes down/up (Market's own frames only;
+-- Blizzard's bag buttons refresh themselves every 0.2 s). See RefreshOwnTooltip.
 M:RegisterHandler('MODIFIER_STATE_CHANGED',function(self,_,key)
- if type(key)~='string' or not key:find('SHIFT') or not GameTooltip or not GameTooltip:IsShown() then return end
+ if type(key)~='string' or not key:find('SHIFT') then return end
  if self.db and self.db.settings.tooltipDisenchant==false then return end
- local owner=GameTooltip.GetOwner and GameTooltip:GetOwner()
- if type(owner)~='table' then return end
- if owner.UpdateTooltip then pcall(owner.UpdateTooltip,owner)
- elseif owner.GetScript and owner.IsMouseOver and owner:IsMouseOver() then
-  local fn=owner:GetScript('OnEnter');if fn then pcall(fn,owner) end
- end
+ self:RefreshOwnTooltip()
 end)
 
 -- Bag check window ------------------------------------------------------------

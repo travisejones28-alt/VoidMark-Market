@@ -511,10 +511,7 @@ function M:PaidFloor(row)
 end
 M:RegisterHandler('MODIFIER_STATE_CHANGED',function(self,_,key)
  if type(key)=='string' and not key:find('CTRL') then return end
- local tip=GameTooltip;if not (tip and tip.IsShown and tip:IsShown() and tip.GetItem and tip.GetOwner) then return end
- local _,link=tip:GetItem();if not link then return end
- local owner=tip:GetOwner();local enter=owner and owner.GetScript and owner:GetScript('OnEnter')
- if enter then pcall(enter,owner) end
+ self:RefreshOwnTooltip()
 end)
 
 -- Selling screen: "You paid 9s 99c (11/12)" for the selected bag item.

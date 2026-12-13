@@ -253,6 +253,41 @@ function M:InitializePriceTooltips()
  end
 end
 
+-- Taint safety (1.26.25): re-draw the hovered tooltip after Shift/Ctrl, but only
+-- when it belongs to one of Market's own frames, and never in combat.
+-- Market used to call the hovered frame's OnEnter/UpdateTooltip for ANY owner.
+-- Pressing Shift/Ctrl (keybinds) while hovering an action button then ran
+-- Blizzard's action button code as Market's, tainting the bars: in combat every
+-- bar update was blocked ("VoidMarkMarket called ActionButton7:SetAttribute()",
+-- MultiBarLeft:SetPointBase(), SetCooldown secret value errors) and the UI vanished.
+-- Blizzard frames (bags, action bars) refresh their own tooltips every 0.2 s.
+local function ownFrame(self,f)
+ for _=1,40 do
+  if type(f)~='table' then return false end
+  if f==self.window then return true end
+  local nm=f.GetName and f:GetName()
+  if type(nm)=='string' and nm:find('^VoidMarkMarket') then return true end
+  f=f.GetParent and f:GetParent()
+ end
+ return false
+end
+function M:IsOwnTooltipOwner(owner)
+ local ok,own=pcall(ownFrame,self,owner)
+ return ok and own or false
+end
+function M:RefreshOwnTooltip()
+ if InCombatLockdown and InCombatLockdown() then return false end
+ local tip=GameTooltip
+ if not (tip and tip.IsShown and tip:IsShown() and tip.GetOwner) then return false end
+ local owner=tip:GetOwner()
+ if type(owner)~='table' or not self:IsOwnTooltipOwner(owner) then return false end
+ if owner.IsMouseOver and not owner:IsMouseOver() then return false end
+ local fn=owner.GetScript and owner:GetScript('OnEnter')
+ if not fn then return false end
+ pcall(fn,owner)
+ return true
+end
+
 -- Title line of a tooltip (the item's full name), without colour codes.
 function M:TooltipTitle(tip)
  local nm=tip and tip.GetName and tip:GetName();local fs=nm and _G[nm..'TextLeft1']
