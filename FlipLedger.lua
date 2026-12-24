@@ -955,6 +955,7 @@ function M:IsMyCharacter(sender)
  if type(sender)~='string' or sender=='' then return false end
  local peer=type(self.db.syncPeer)=='string' and self.db.syncPeer:lower() or nil
  local s=sender:lower()
+ if self.PartnerFor and self:PartnerFor(sender) then return true end
  if peer and (peer==s or peer:match('^([^%-]+)')==s:match('^([^%-]+)')) then return true end
  return false
 end

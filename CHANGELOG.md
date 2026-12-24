@@ -1,3 +1,11 @@
+## 1.26.27 - Scans reach every character on your other account
+- Fix: bank sync only worked between the two paired characters. Voidmark Soulreaver talked to Voidmark Bank and ignored Voidmark Kitty, so with Kitty online no scan went either way. The partner is now the other account: whichever of its characters is online connects and carries on where the last one stopped. Paired accounts tell each other their character names; Soulreaver already knows Kitty and Herbstorage.
+- Fix: a scan could be counted as received after only a few of its prices, and the rest were never asked for. A finished scan is now announced only once all of its prices are ready to send, and the check for newer prices compares scan times.
+- Fix: a /reload or logout right after a scan, before its prices were handed to the sync, lost that scan for the partner. It is now handed over at the next login.
+- Fix: Reconnect and first pairing skipped archived items (since 1.26.24). They're included, without unpacking them, so reloads stay fast.
+- The first login after updating offers all stored prices once, so the first sync can take a while.
+- Update both accounts.
+
 ## 1.26.26 - Typed price checks find every scanned item
 - Fix: "price check hide of the wild" (typed, no link) got no answer in guild while "price check [Hide of the Wild]" (linked) did.
 - Cause: items Auctionator scanned before the game had loaded them have no name. Since 1.26.24 they're archived at logout, and a bug saved their archive name as "0", so typed checks could never match them and their names were never loaded.

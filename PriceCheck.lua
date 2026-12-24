@@ -389,7 +389,7 @@ function M:PartnerAnswersPriceChecks()
  if not peer or not (self.PartnerOnline and self:PartnerOnline()) then return false end
  local key=self.SharingNameKey
  local mine=key and self.PlayerCharacterName and key(self:PlayerCharacterName())
- local theirs=key and key(peer)
+ local theirs=key and key(self.ActivePartner and self:ActivePartner() or peer)
  return mine~=nil and theirs~=nil and theirs<mine
 end
 function M:HandlePriceCheck(event,msg,sender)

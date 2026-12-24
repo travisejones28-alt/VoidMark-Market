@@ -112,6 +112,11 @@ function M:InitializeSharing()
  d.shareJournal=d.shareJournal or {epoch=tostring(time())..'-'..math.random(1000,999999),seq=0,latest={},rows={}}
  d.shareBases=d.shareBases or {};d.shareReceived=d.shareReceived or {};self.shareRun={}
  self.activeList=d.activeList or 'Shopping'
+ -- 1.26.27: remember this account's characters, so the partner accepts all of them.
+ local me=unitCharacter('player')
+ if type(me)=='string' and me~='' and me~=UNKNOWNOBJECT and validText(me,48) and not self.persistenceBlocked then
+  d.syncOwn=type(d.syncOwn)=='table' and d.syncOwn or {};d.syncOwn[me]=time()
+ end
  if d.syncAutoPairSeen==nil and not self.persistenceBlocked then
   local name=(unitCharacter('player') or ''):lower()
   local peer=name=='voidmark soulreaver' and 'Voidmark Bank' or name=='voidmark bank' and 'Voidmark Soulreaver'
@@ -119,6 +124,10 @@ function M:InitializeSharing()
    d.syncAutoPairSeen=true
    if not d.syncPeer then self:PairPeer(peer) end
   end
+ end
+ -- The bank's account also plays these, so they connect before the first exchange of names.
+ if not d.syncAltsSeen and not self.persistenceBlocked and nameKey(me)=='voidmark soulreaver' and nameKey(d.syncPeer)=='voidmark bank' then
+  d.syncAltsSeen=true;self:AddPartnerAlt('Voidmark Herbstorage');self:AddPartnerAlt('Voidmark Kitty')
  end
 end
 function M:SetList(name)
@@ -154,6 +163,37 @@ function M.SameSharedPrice(oldFloor,oldFair,oldConf,floor,fair,conf)
  if math.abs(conf-oldConf)>=10 then return false end
  return true
 end
+-- One observation into the journal: the full row when the price really moved,
+-- else only a freshness stamp.
+function M:PublishPriceRow(key,at,floor,fair,confidence,qty)
+ local j=self.db.shareJournal;local index='P'..key
+ local old=j.latest[index] and j.rows[j.latest[index]]
+ local a,b,c,d
+ if old then a,b,c,d=old:match('^P,[^,]+,(%d+),(%d+),(%d+),(%d+),?%d*$') end
+ local u='U'..key
+ -- A saved legacy entry without confidence is published in the new format.
+ if old and M.SameSharedPrice(tonumber(b),tonumber(c),tonumber(d),floor,fair,confidence) then
+  local stampRow=j.latest[u] and j.rows[j.latest[u]]
+  local stamped=tonumber(stampRow and stampRow:match('^U,[^,]+,%d+,(%d+)')) or tonumber(a)
+  -- Freshness-only rows were most of the traffic after each scan; an unchanged
+  -- price is re-stamped at most every 30 minutes (well inside the 2h window).
+  if at>tonumber(a) and at-stamped>=STAMP_EVERY then self:Journal(u,table.concat({'U',key,a,at,qty},',')) end
+ else
+  if j.latest[u] then j.rows[j.latest[u]]=nil;j.latest[u]=nil end
+  self:Journal(index,table.concat({'P',key,at,floor,fair,confidence,qty},','))
+ end
+end
+-- 1.26.27: an archived item's price, from the row saved with it (the item itself
+-- stays archived, so reloads stay fast). Never replaces a newer row.
+function M:PublishArchived(h)
+ local key,at,floor,fair,conf,qty=tostring(h.feedRow or ''):match('^P,([^,]+),(%d+),(%d+),(%d+),(%d+),(%d+)$')
+ at,floor,fair,conf,qty=tonumber(at),tonumber(floor),tonumber(fair),tonumber(conf),tonumber(qty)
+ if not key or not self:ParseKey(key) or not whole(at,time()-self.db.settings.historyDays*86400,time()+60) or not whole(floor,1,1e12) then return end
+ local j=self.db.shareJournal;local seq=j.latest['P'..key];local old=seq and j.rows[seq]
+ local oldAt=old and tonumber(old:match('^P,[^,]+,(%d+),'))
+ if oldAt and oldAt>=at then return end
+ self:PublishPriceRow(key,at,floor,fair,conf,qty>0 and qty or nil)
+end
 function M:PublishPrice(m,catchUp)
  if not m or not self:ParseKey(m.marketKey) or m.cacheUntrusted or m.analysisIncomplete or type(m.latest)~='table' then return end
  if not self:MarketFresh(m) and not (catchUp and self:Finite(m.lastSeen,time()-self.db.settings.historyDays*86400,time()+60)) then return end
@@ -161,24 +201,10 @@ function M:PublishPrice(m,catchUp)
  if self:Finite(floor,0.000001,1e12) then floor=math.ceil(floor) end
  if not whole(floor,1,1e12) or not whole(m.lastSeen,1,time()+60) then return end
  local fair=self:CanEstimateResale(m) and m.fairValue or 0
- local j=self.db.shareJournal;local index='P'..m.marketKey
- local old=j.latest[index] and j.rows[j.latest[index]]
- local a,b,c,d
- if old then a,b,c,d=old:match('^P,[^,]+,(%d+),(%d+),(%d+),(%d+),?%d*$') end
  -- How many were up in this scan travels with the row (receivers show it).
  local qty=whole(m.latest.quantity,1,1e9) and m.latest.quantity or nil
- -- A saved legacy entry without confidence is published in the new format.
  local confidence=whole(m.confidenceScore,0,100) and m.confidenceScore or 0
- if old and M.SameSharedPrice(tonumber(b),tonumber(c),tonumber(d),floor,fair,confidence) then
-  local stampRow=j.latest['U'..m.marketKey] and j.rows[j.latest['U'..m.marketKey]]
-  local stamped=tonumber(stampRow and stampRow:match('^U,[^,]+,%d+,(%d+)')) or tonumber(a)
-  -- Freshness-only rows were most of the traffic after each scan; an unchanged
-  -- price is re-stamped at most every 30 minutes (well inside the 2h window).
-  if m.lastSeen>tonumber(a) and m.lastSeen-stamped>=STAMP_EVERY then self:Journal('U'..m.marketKey,table.concat({'U',m.marketKey,a,m.lastSeen,qty},',')) end
- else
-  local u='U'..m.marketKey;if j.latest[u] then j.rows[j.latest[u]]=nil;j.latest[u]=nil end
-  self:Journal(index,table.concat({'P',m.marketKey,m.lastSeen,floor,fair,confidence,qty},','))
- end
+ self:PublishPriceRow(m.marketKey,m.lastSeen,floor,fair,confidence,qty)
 end
 -- 1.9.3: a live search on this account also updates the partner. Sent as an
 -- ordinary price row with no estimate (fair 0), so the partner keeps its
@@ -300,10 +326,52 @@ local function canonical(name)
  local address=fullAddress(name)
  return address and address:lower()
 end
+-- 1.26.27: the partner is an ACCOUNT, not one character. db.syncPeer stays the
+-- paired character (and the name its data is filed under); db.syncAlts lists the
+-- other characters on that account. Whoever of them is online is the partner:
+-- they share one saved file, so the transfer simply carries on.
+local MAX_ALTS=10
+function M:SyncPartners()
+ local out={}
+ if self.db.syncPeer then out[1]=self.db.syncAddress or self.db.syncPeer end
+ for _,a in ipairs(type(self.db.syncAlts)=='table' and self.db.syncAlts or {}) do if type(a)=='string' then out[#out+1]=a end end
+ return out
+end
+-- The partner address this name belongs to, or nil for anyone else.
+function M:PartnerFor(name)
+ local key=nameKey(name);if not key or not self.db or not self.db.syncPeer then return nil end
+ for _,a in ipairs(self:SyncPartners()) do if nameKey(a)==key then return a end end
+ if nameKey(self.db.syncPeer)==key then return self.db.syncAddress or self.db.syncPeer end
+end
+-- Who we are talking to now, or who is being tried next.
+function M:ActivePartner()
+ local r=self.shareRun or {};local list=self:SyncPartners()
+ return r.active or list[r.tryIndex or 1] or list[1]
+end
+function M:AddPartnerAlt(name)
+ if self.persistenceBlocked or not self.db.syncPeer then return false end
+ local address=fullAddress(name)
+ if not address or address:find('[,;/]') or self:PartnerFor(address) or nameKey(address)==nameKey(unitCharacter('player')) then return false end
+ for own in pairs(type(self.db.syncOwn)=='table' and self.db.syncOwn or {}) do if nameKey(own)==nameKey(address) then return false end end
+ local list=type(self.db.syncAlts)=='table' and self.db.syncAlts or {};self.db.syncAlts=list
+ table.insert(list,1,address);while #list>MAX_ALTS do table.remove(list) end
+ return true
+end
+-- This account's characters, the one online first (sent to the partner).
+function M:OwnCharacters()
+ local list={};for n,at in pairs(type(self.db.syncOwn)=='table' and self.db.syncOwn or {}) do list[#list+1]={n,tonumber(at) or 0} end
+ table.sort(list,function(a,b) if a[2]~=b[2] then return a[2]>b[2] end return a[1]<b[1] end)
+ local out={};for i=1,math.min(#list,MAX_ALTS) do out[i]=list[i][1] end;return out
+end
+-- Unanswered probe: try the next character, and the other name form each round.
+local function nextTarget(self,r)
+ r.tryIndex=(r.tryIndex or 1)%math.max(1,#self:SyncPartners())+1
+ if r.tryIndex==1 then r.hyphenTarget=not r.hyphenTarget end
+end
 function M:PairPeer(name)
  if self.persistenceBlocked then return 'Database read-only' end
  if type(name)=='string' then name=name:match('^%s*(.-)%s*$') end
- if name=='' or (name and name:lower()=='off') then self.db.syncAutoPairSeen=true;self.db.syncPeer=nil;self.db.syncAddress=nil;self.shareRun={};self:RefreshUI();return 'Automatic sharing off' end
+ if name=='' or (name and name:lower()=='off') then self.db.syncAutoPairSeen=true;self.db.syncPeer=nil;self.db.syncAddress=nil;self.db.syncAlts=nil;self.shareRun={};self:RefreshUI();return 'Automatic sharing off' end
  if not name then return self:SharingStatus() end
  do local base,tail=name:match('^(.-)%-([^%-]+)$')
   -- Forever names always have a surname, so a single "First-Surname" is never a realm.
@@ -313,6 +381,7 @@ function M:PairPeer(name)
  local realm=M:RealmName()
  if peer:match('%-(.+)$')~=realm:gsub('%s',''):lower() then return 'Peer must be on the same realm' end
  if self.db.syncPeer~=peer then
+  self.db.syncAlts=nil
   self.db.syncLastSentAt=nil;self.db.syncLastReceivedAt=nil;self.db.syncLastReceivedCompleteAt=nil
  end
  self.db.syncAddress=fullAddress(name)
@@ -320,49 +389,73 @@ function M:PairPeer(name)
  return 'Peer set to '..peer..'. This is NOT connected yet. Use /vmm peer to check reply status.'
 end
 function M:SharingStatus()
- local peer=self.db.syncPeer
+ local peer=self.db.syncPeer and self:ActivePartner()
  if not peer then return 'Not paired. Pair each character with the other.' end
  local r=self.shareRun or {}
  local detail=r.lastChannel and (' via '..r.lastChannel) or ''
  if r.lastContact then detail=detail..' | last reply '..math.floor(GetTime()-r.lastContact)..'s ago' end
  return peer..' | '..(r.status or 'Waiting for partner reply')..detail
 end
-function M:QueueScanSharing(at)
+function M:QueueScanSharing(at,resume)
  if not self.db.syncPeer or self.persistenceBlocked then return end
  local d=self.db;local keys=self.marketIndex;local i=1
+ -- 1.26.27: after a reload the scanned items may already be archived.
+ local since=tonumber(d.shareScanSeqAt) or at-1
+ local archived=resume and self.ArchiveMeta and self:ArchiveMeta(d) or {};local ai=0
+ if resume then keys={};for k in next,d.market do keys[#keys+1]=k end end
  self:AddJob('share-scan',function(start)
   while true do
-   local key=keys[i];if not key then return true end;i=i+1
-   local m=d.market[key];if m and m.lastSeen==at then self:PublishPrice(m) end
+   local key=keys[i]
+   if key then
+    i=i+1;local m=d.market[key]
+    if m and (m.lastSeen==at or resume and (tonumber(m.lastSeen) or 0)>since and m.lastSeen<=at) then self:PublishPrice(m,resume) end
+   else
+    ai=ai+1;local h=archived[ai];if not h then return true end
+    if h.lastSeen and h.lastSeen>since and h.lastSeen<=at then self:PublishArchived(h) end
+   end
    if debugprofilestop()-start>=3 then break end
   end
  end,function()
   -- 1.23.51: remember which change ends this scan so the partner knows when it has all of it.
-  d.shareScanSeq=d.shareJournal.seq;d.shareScanSeqAt=d.lastDepthSnapshotAt
+  d.shareScanSeq=d.shareJournal.seq;d.shareScanSeqAt=at
   self.shareRun.infoPending=true;self.shareRun.next=0
  end)
+end
+-- 1.26.27: the newest scan that is completely in the journal. A finished scan was
+-- announced at once, while its prices were still being queued: a partner who
+-- asked then got a few, counted the scan as received, and never asked again.
+function M:SharedScanAt()
+ local d=self.db;local at=tonumber(d.lastDepthSnapshotAt) or 0
+ if d.shareScanSeqAt==at then return at end
+ return tonumber(d.shareScanSeqAt) or 0
 end
 -- Restrict the filter to the exact character specified by /vmm peer.
 -- Filtering unrelated Blizzard system notices would hide useful errors.
 function M:HandlePeerOfflineNotice(message)
  if type(message)~='string' or not self.db or not self.db.syncPeer then return false end
- local address=self.db.syncAddress or self.db.syncPeer
- local short=address:match('^([^-]+)')
- if not short then return false end
  local candidate=message:lower()
  local template=ERR_CHAT_PLAYER_NOT_FOUND or "No player named '%s' is currently playing."
- local match=false
- for _,name in ipairs({short,address,(short:gsub(' ','-',1))}) do
-  local ok,expected=pcall(string.format,template,name)
-  if ok and type(expected)=='string' and candidate==expected:lower() then match=true;break end
+ local match=false;local partners=self:SyncPartners()
+ for _,address in ipairs(partners) do
+  local short=address:match('^([^-]+)')
+  for _,name in ipairs(short and {short,address,(short:gsub(' ','-',1))} or {}) do
+   local ok,expected=pcall(string.format,template,name)
+   if ok and type(expected)=='string' and candidate==expected:lower() then match=address;break end
+  end
+  if match then break end
  end
  if not match then return false end
  local r=self.shareRun or {}
  self.shareRun=r
- r.offlineUntil=GetTime()+30 -- try again in 30s (VoidLink-style: the bank keeps knocking)
+ -- A late notice about another of the partner's characters: hide it, stay connected.
+ if r.lastContact and r.active and match~=r.active then return true end
+ r.active=nil
+ -- Several characters to try: move on quickly, rest after a full round.
+ local more=#partners>1 and (r.tryIndex or 1)~=1
+ r.offlineUntil=GetTime()+(more and 3 or 30) -- try again in 30s (VoidLink-style: the bank keeps knocking)
  r.cursor=nil;r.reply=nil;r.lastContact=nil
  r.hello=nil;r.retry=nil;r.skipped=nil;r.sentHi=nil;r.pages=nil
- r.status='Partner offline; quietly checking again in 1m'
+ r.status='Partner offline; quietly checking again'
  self:RefreshUI()
  return true
 end
@@ -405,18 +498,30 @@ function M:StartSharing()
  local d=self.db;local j=d.shareJournal
  -- 1.7: re-run seeding once so trusted prices observed before pairing (or
  -- older than the freshness window) are offered to the partner.
- if j.catchUpSeed~=2 then j.seeded=nil;j.catchUpSeed=2 end
+ -- 1.26.27 (3): once more, now including archived items (skipped since 1.26.24).
+ if j.catchUpSeed~=3 then j.seeded=nil;j.catchUpSeed=3 end
  if not j.seeded then
-  local cursor;self:AddJob('share-seed',function(start)
+  local keys={};for k in next,d.market do keys[#keys+1]=k end
+  local archived=self.ArchiveMeta and self:ArchiveMeta(d) or {};local i,ai=0,0
+  local at=tonumber(d.lastDepthSnapshotAt) or 0
+  self:AddJob('share-seed',function(start)
    for _=1,32 do
-    local k,m=next(d.market,cursor);cursor=k
-    if not k then
+    i=i+1;local k=keys[i];local m=k and rawget(d.market,k);local h
+    if not k then ai=ai+1;h=archived[ai] end
+    if h then if (h.lastSeen or 0)<=at then self:PublishArchived(h) end
+    elseif not k then
      for key,entry in pairs(d.watchlist) do if not d.shoppingEdits[listKey('Shopping',key)] then self:PublishWatch('Shopping',key,entry) end end
-     j.seeded=true;return true
+     j.seeded=true
+     -- Everything up to our last scan is in the journal now.
+     if at>0 and at>=(tonumber(d.shareScanSeqAt) or 0) then d.shareScanSeq,d.shareScanSeqAt=j.seq,at;self.shareRun.infoPending=true end
+     return true
     end
     if type(m)=='table' and (tonumber(m.lastSeen) or 0)<=(d.lastDepthSnapshotAt or 0) then self:PublishPrice(m,true) end;if debugprofilestop()-start>=3 then return false end
    end
   end)
+ elseif (tonumber(d.lastDepthSnapshotAt) or 0)>(tonumber(d.shareScanSeqAt) or 0) and not self.jobs['share-scan'] and not self.scanState.running then
+  -- 1.26.27: logged out or reloaded before the last scan was handed over.
+  self:QueueScanSharing(d.lastDepthSnapshotAt,true)
  end
 end
 local function channel(self)
@@ -428,7 +533,7 @@ local function channel(self)
   if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
    identity=unitCharacter((raid and 'raid' or 'party')..i)
   elseif not secret(n) and not secret(r) and n then identity=r and r~='' and n..'-'..r or n end
-  if nameKey(identity) and nameKey(identity)==nameKey(self.db.syncPeer) then
+  if self:PartnerFor(identity) then
    if IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return 'INSTANCE_CHAT' end
    return raid and 'RAID' or 'PARTY'
   end
@@ -441,9 +546,9 @@ local function send(self,ch,body,lane,short)
  if #msg>240 then return false end
  local target
  if ch=='WHISPER' then
-  local address=self.db.syncAddress or self.db.syncPeer
+  local address=self:ActivePartner()
   local name=address:match('^([^-]+)')
-  target=canonical(name)==self.db.syncPeer and name or address
+  target=canonical(name)==canonical(address) and name or address
   -- Until the partner answers, probes alternate "First Surname" and "First-Surname".
   if self.shareRun and self.shareRun.hyphenTarget then target=target:gsub(' ','-',1) end
  end
@@ -540,7 +645,7 @@ function M:PumpSharing()
  if ch=='WHISPER' and r.offlineUntil and now<r.offlineUntil then return end
  if ch~='WHISPER' then r.offlineUntil=nil end
  if ch=='WHISPER' and r.lastContact and now-r.lastContact>65 then
-  r.cursor=nil;r.reply=nil;r.lastContact=nil;r.hello=nil;r.sentHi=nil;r.pages=nil
+  r.active=nil;r.cursor=nil;r.reply=nil;r.lastContact=nil;r.hello=nil;r.sentHi=nil;r.pages=nil
  end
  if r.reply then
   if send(self,ch,r.reply) then r.reply=nil else r.next=now+5 end;return
@@ -565,29 +670,37 @@ function M:PumpSharing()
   end
  end
  if r.infoPending and r.lastContact then
-  if send(self,ch,table.concat({'I',j.epoch,j.seq,self.db.lastDepthSnapshotAt or 0},'\t')) then
+  if send(self,ch,table.concat({'I',j.epoch,j.seq,self:SharedScanAt()},'\t')) then
    r.infoPending=nil;r.capPending=true
    -- 1.23.51: where the latest scan ends (older partners ignore this message).
    local d=self.db
-   if d.shareScanSeq and d.shareScanSeq<=j.seq and d.shareScanSeqAt and d.shareScanSeqAt==d.lastDepthSnapshotAt then
+   if d.shareScanSeq and d.shareScanSeq<=j.seq and d.shareScanSeqAt then
     send(self,ch,table.concat({'S',j.epoch,d.shareScanSeq,d.shareScanSeqAt},'\t'))
    end
   else r.next=now+5 end
   return
  end
  if r.capPending and r.lastContact then
-  if send(self,ch,table.concat({'C',j.epoch,4,#(self.shareLanes or {PREFIX})},'\t')) then r.capPending=nil else r.next=now+5 end
+  if send(self,ch,table.concat({'C',j.epoch,4,#(self.shareLanes or {PREFIX})},'\t')) then r.capPending=nil;r.namesPending=not r.namesSent else r.next=now+5 end
+  return
+ end
+ -- 1.26.27: our characters, once per connection (older partners ignore this).
+ if r.namesPending and r.lastContact then
+  local names={};local size=#j.epoch+3
+  for _,n in ipairs(self:OwnCharacters()) do local e=enc(n);if size+#e+1>235-#self.economyID then break end;names[#names+1]=e;size=size+#e+1 end
+  if #names==0 or send(self,ch,table.concat({'A',j.epoch,table.concat(names,';')},'\t')) then r.namesPending=nil;r.namesSent=true else r.next=now+5 end
   return
  end
  if not r.hello or now>=r.hello then
   r.helloHyphen=r.hyphenTarget or false
+  r.probed=self:ActivePartner()
   local sent=send(self,ch,'H\t'..j.epoch)
   if sent then r.infoPending=true end
   local unconfirmed=ch=='WHISPER' and not r.lastContact
-  if unconfirmed then r.hyphenTarget=not r.hyphenTarget end
+  if unconfirmed then nextTarget(self,r) end
   -- Unanswered probes back off to at most 30 s, so a partner who logs in
   -- later is found within half a minute. Once connected, a 20 s heartbeat.
-  r.probeDelay=unconfirmed and math.min(30,(r.probeDelay or 10)*2) or 20
+  r.probeDelay=unconfirmed and math.min(#self:SyncPartners()>1 and 15 or 30,(r.probeDelay or 10)*2) or 20
   r.hello=now+r.probeDelay
   if unconfirmed and sent then r.status='Whisper queued; waiting for partner reply (delivery unconfirmed)'
   elseif not sent then r.status='Message rejected on '..ch..' (result '..tostring(r.lastSendError)..'); retrying' end
@@ -643,7 +756,7 @@ function M:PumpSharing()
 end
 function M:ReceiveSharing(prefix,msg,ch,sender)
  if secret(prefix) or secret(msg) or secret(ch) or secret(sender) then return end
- if not LANE_SET[prefix] or not self.db or self.persistenceBlocked or not self.db.syncPeer or nameKey(sender)~=nameKey(self.db.syncPeer) or
+ if not LANE_SET[prefix] or not self.db or self.persistenceBlocked or not self.db.syncPeer or not self:PartnerFor(sender) or
   (ch~='WHISPER' and ch~='PARTY' and ch~='RAID' and ch~='INSTANCE_CHAT') or type(msg)~='string' or #msg>240 then return end
  local f=fields(msg,'\t')
  local head=f[1] or ''
@@ -653,6 +766,17 @@ function M:ReceiveSharing(prefix,msg,ch,sender)
  local peer=self.db.syncPeer;local rx=db[peer]
  local function ack() r.reply=table.concat({'Q',rx.epoch,rx.seq},'\t');r.next=0 end
  if not r.lastContact and r.helloHyphen~=nil then r.hyphenTarget=r.helloHyphen end -- keep the form that got through
+ -- 1.26.27: another character of the partner's account logged in: same saved data,
+ -- so what we received still counts; only the conversation starts over.
+ local from=self:PartnerFor(sender)
+ if f[2]=='H' and #f==3 and r.active and r.active~=from then
+  r.active,r.lastContact,r.cursor,r.sentHi,r.pages,r.skipped,r.buf,r.wantTarget,r.askAt,r.namesSent=nil
+ end
+ if not r.active then
+  -- Not the one we probed last: that name form says nothing about this one.
+  if r.probed and r.probed~=from then r.helloHyphen=nil;r.hyphenTarget=false end
+  r.active=from
+ end
  if f[2]=='H' and #f==3 then
   if not r.lastContact then r.hello=nil end
   r.lastContact=GetTime();r.probeDelay=nil;r.offlineUntil=nil
@@ -688,6 +812,9 @@ function M:ReceiveSharing(prefix,msg,ch,sender)
   -- 1.23.31: the partner asks for our prices (theirs are over an hour old).
   -- Send everything up to now, then go quiet again until the next ask.
   r.lastContact=GetTime();r.wantTarget=j.seq;r.status='Partner asked for prices';r.next=0
+ elseif f[2]=='A' and #f==4 and rx and f[3]==rx.epoch then
+  local names=fields(f[4],';')
+  for i=math.min(#names,MAX_ALTS),1,-1 do local n=dec(names[i]);if validText(n,48) then self:AddPartnerAlt(n) end end
  elseif f[2]=='B' and #f==4 then
   if self.ReceiveFlipBuys then self:ReceiveFlipBuys(f,sender) end
  elseif f[2]=='N' and #f==9 then
@@ -765,7 +892,10 @@ function M:PartnerScanReceived(rx)
 end
 function M:SyncShouldAsk(rx)
  if not rx or not rx.total or rx.seq>=rx.total then return false end
- local mine=math.max(tonumber(self.db.lastDepthSnapshotAt) or 0,tonumber(self.db.syncLastReceivedCompleteAt) or 0)
+ -- 1.26.27: compare scans with scans. "Received at" is always later than the scan
+ -- itself, so an incomplete transfer could look newer than the scan it belonged to.
+ local held=rx.scanSeqAt and (tonumber(rx.scanDoneAt) or 0) or (tonumber(self.db.syncLastReceivedCompleteAt) or 0)
+ local mine=math.max(tonumber(self.db.lastDepthSnapshotAt) or 0,held)
  if time()-mine<M.SYNC_STALE then return false end
  -- Only worth it when the partner has a newer scan than what we have.
  return rx.scanAt==nil or rx.scanAt>mine
@@ -821,7 +951,7 @@ function M:SyncReport()
  local rx=self.db.shareReceived[self.db.syncPeer] or {}
  local diag=self.db.fullScanDiagnostic or {}
  return table.concat({
-  'Voidmark Soulreaver <-> Voidmark Bank',self:SharingStatus(),
+  (unitCharacter('player') or 'This character')..' <-> '..table.concat(self:SyncPartners(),', '),self:SharingStatus(),
   'Economy (must match): '..self.economyID,
   'Last local scan: '..self:SyncTime(self.db.lastDepthSnapshotAt),
   'Last peer scan: '..self:SyncTime(rx.scanAt),

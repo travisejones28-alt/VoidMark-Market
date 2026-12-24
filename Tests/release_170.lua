@@ -48,7 +48,7 @@ check('1.7 sync catch-up offers older trusted prices and re-seeds existing journ
  d.lastDepthSnapshotAt=old
  local j=d.shareJournal;j.seeded=true -- pre-1.7 journal that skipped stale rows
  withChat(function() M:PairPeer('Bank');jobs() end)
- assert(j.seeded and j.catchUpSeed==2)
+ assert(j.seeded and j.catchUpSeed==3)
  local line=j.latest.P9100 and j.rows[j.latest.P9100]
  assert(line and line:find('P,9100,'..old..',777,0,',1,true))
  assert(not j.latest.P9101 and not j.latest.P9102)
